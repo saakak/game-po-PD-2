@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <StartupObject>CampaignPlaythrough</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Program.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../RoomChecks/AscentPilot.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)FieldChecks*.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)AudioChecks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)GameplayClip.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DescentPlaythrough.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ShowcasePlaythrough.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,109 @@
+Labyrinth of Ancients • soundtrack, ambience and effects
+
+All recordings and music listed below were published under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+Music by Cleyton Kauffman - https://soundcloud.com/cleytonkauffman
+Foley and ambient beds are edited, layered and levelled in the project.
+The original sound authors retain credit. No game audio from Soul Knight is used.
+The library licences for NAudio and NVorbis are separate.
+
+Campaign special actions (two edits per action, recorded layers credited below)
+bash — Kenney RPG Audio and Impact Sounds, artisticdude and StarNinjas
+rush — U.S. Fish & Wildlife Service / AntumDeluge, Kenney and artisticdude
+spring-bolt — Kenney and artisticdude
+
+Score
+
+Fairy Adventure — MintoDog
+https://opengameart.org/content/fairy-adventure
+fairy-adventure.ogg
+
+Mystical RPG Maker Town Theme — symphony
+https://opengameart.org/content/mystical-rpg-maker-town-theme
+mystical-rpg-maker-town-theme.ogg
+
+Medieval – The Bard’s Tale — RandomMind
+https://opengameart.org/content/medieval-the-bards-tale
+bards-tale.ogg
+
+Port Town Loop — beardalaxy, 2024-07-01
+https://opengameart.org/content/port-town-loop
+port-town.ogg (unchanged port_town_in_game.ogg, SHA256 750a65044e0e477f46e3c9542ebaf17723d9a6d527ab06cba75a6ccad9f8ca72)
+
+Forest Whisper Theme — Cleyton Kauffman
+https://opengameart.org/content/forest-whisper-theme
+forest-whisper.ogg
+
+Fairy Battles — MintoDog
+https://opengameart.org/content/fairy-battles
+fairy-battles.ogg
+
+Heat Battle — MintoDog
+https://opengameart.org/content/heat-battle
+heat-battle.ogg
+
+Fairy Boss Battles — MintoDog
+https://opengameart.org/content/fairy-boss-battles
+fairy-boss-battles.ogg
+
+Foley
+
+RPG Audio — Kenney Vleugels
+https://kenney.nl/assets/rpg-audio
+rpg-audio
+
+Impact Sounds — Kenney Vleugels
+https://kenney.nl/assets/impact-sounds
+impact-sounds
+
+Swishes Sound Pack — artisticdude
+https://opengameart.org/content/swishes-sound-pack
+swishes
+
+20 Sword Sound Effects — StarNinjas
+https://opengameart.org/node/122900
+sword_-_starninjas_1, sword_clash_-_starninjas_0
+
+Bear Growls — U.S. Fish & Wildlife Service, публикация AntumDeluge
+https://opengameart.org/content/bear-growls
+bear
+
+150 Combat Sound Effects — lentikula, подборка untamedpixels
+https://opengameart.org/content/150-combat-sound-effects
+150gameeffectsounds
+
+Bell Dings/Chimes — PWL
+https://opengameart.org/content/bell-dingschimes
+fields/bell1.wav … bell4.wav
+
+Ambience
+
+Forest Ambience — TinyWorlds
+https://opengameart.org/content/forest-ambience
+forest.mp3
+
+Mild wind background noise — Bashar3A
+https://opengameart.org/content/mild-wind-background-noise
+sky.wav
+
+Cricket Sounds — syncopika
+https://opengameart.org/content/cricket-sounds
+crickets.mp3
+
+Sea and River Wave Sounds — RandomMind
+https://opengameart.org/content/sea-and-river-wave-sounds
+river.mp3 (VistulaShort.mp3) — river, shaft and surf loops. Surf also includes sky.wav.
+
+Fireplace Sound Loop — PagDev
+https://opengameart.org/content/fireplace-sound-loop
+hearth.wav
+
+Loopable Dungeon Ambience — JaggedStone
+https://opengameart.org/content/loopable-dungeon-ambience
+dungeon.ogg
+
+Birds and Wind – Ambient, Birds, Wind and Synth — Spring Spring, исходные слои isaiah658, syncopika и pauliuw
+https://opengameart.org/content/birds-and-wind-ambient-birds-wind-and-synth
+wind.ogg

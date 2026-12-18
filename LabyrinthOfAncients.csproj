@@ -1,0 +1,26 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\Visuals\Interface\velis-bell.ico</ApplicationIcon>
+    <Product>Лабиринт Древних</Product>
+    <AssemblyTitle>Лабиринт Древних — Спуск во Мрак</AssemblyTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <Content Include="Assets\Audio\Score\*.ogg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Audio\Foley\*.wav;Assets\Audio\Licenses\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="Tools\**\*.cs;Tests\**\*.cs" />
+    <Page Remove="Tools\**\*.xaml;Tests\**\*.xaml" />
+    <Resource Include="Assets\Visuals\Interface\velis-*.png" />
+    <Content Include="Assets\Audio\Ambience\*.ogg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Audio\Kenney-License.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

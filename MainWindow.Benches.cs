@@ -153,11 +153,11 @@ public partial class MainWindow
     private void BenchPuzzle(string trade,BenchRecipe? recipe,bool shift)
     {
         bool liquid=trade==Chronicle.Alchemist;
-        var puzzle=new WorkshopPuzzle(liquid,recipe?.Pattern??0);
+        var puzzle=new WorkshopPuzzle(liquid,recipe?.Pattern??0,shift?story.Day:0);
         string title=recipe?.Product ?? (shift?"Рабочая смена":"Урок   ·   "+trade);
         Sheet(title,liquid?$"Налей до золотой метки в левой колбе   ·   {puzzle.Goal} из 5":
             "Все три стрелки вверх. Соседи крутятся в обратную сторону.");
-        if(shift)Say("45 минут   ·   +1 очко ремесла за день");
+        if(shift)Say($"Смена дня {story.Day}   ·   45 минут   ·   +1 очко ремесла");
         var image=PixelScene(BenchFrame(),648,204);
         var status=Line("",16,"#FFDE97",true);
         status.HorizontalAlignment=HorizontalAlignment.Center;
@@ -207,6 +207,7 @@ public partial class MainWindow
         {
             int previous=puzzle.Position;
             if(!puzzle.Move(key))return;
+            Flutter(buttons[key],true);
             gameAudio.PlayCue(puzzle.Complete?"resonance":liquid?"heal":"equip",gain:.78f);
             Draw();
             var settled=image.Source;
@@ -224,13 +225,13 @@ public partial class MainWindow
             for(int j=0;j<buttons.Length;j++)
             {
                 buttons[j].IsEnabled=puzzle.Available(j);
-                buttons[j].Background=Ink(j==next?"#20735D":"#24374C");
-                buttons[j].BorderBrush=Ink(j==next?"#FCD382":"#516B7D");
+                buttons[j].Background=Ink(j==next?"#20735D":"#5F3929");
+                buttons[j].BorderBrush=Ink(j==next?"#FCD382":"#BC8251");
                 buttons[j].Content=(j==next?"➜   ":"")+labels[j];
             }
             string amount=liquid?$"Левая {puzzle.Left}/5   ·   Правая {puzzle.Right}/3   ·   Цель {puzzle.Goal}/5":
                 $"Смотрят вверх   {Enumerable.Range(0,3).Count(k=>puzzle.Gear(k)==0)}/3";
-            status.Text=puzzle.Complete?"Готово!":amount+(next<0?"":$"   ·   {labels[next]}");
+            status.Text=puzzle.Complete?$"Готово   ·   Ходов {puzzle.Moves}":amount+(next<0?"":$"   ·   {labels[next]}");
             finish.Visibility=puzzle.Complete?Visibility.Visible:Visibility.Collapsed;
             hint.Visibility=puzzle.Complete?Visibility.Collapsed:Visibility.Visible;
             grid.Visibility=hint.Visibility;

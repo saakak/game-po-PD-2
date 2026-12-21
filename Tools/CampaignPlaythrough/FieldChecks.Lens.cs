@@ -42,7 +42,7 @@ internal sealed partial class FieldChecks
         Go("Выйти на улицу");
         KeyPress(Key.Add);
         Shot("lens-town");
-        Go("Наставница Эйра");Pick("Поднять щит");System.Threading.Thread.Sleep(345);
+        Go("Наставница Эйра");Pick("Начать урок");CampaignPlaythrough.Practice(State.Name,key,tick);System.Threading.Thread.Sleep(345);
         Shot("lens-level");Test(((Canvas)w.FindName("Promotion")).Children.Count>1,"level-up and stars");
         Back();Go("Доска заказов");Pick("Принять заказ");Go("Засов заставы");Pick("Поднять засов");Go("Пещера звона");Pick("Войти в пещеру");
         for(int i=0;i<8;i++)KeyPress(Key.Subtract);
@@ -51,6 +51,22 @@ internal sealed partial class FieldChecks
         foreach(int delta in Enumerable.Range(0,7))
         {
             if(delta>0)KeyPress(Key.Add);
+            tick(2);w.UpdateLayout();
+            var root=(Grid)w.FindName("Journey");
+            Rect Box(string name)
+            {
+                var node=(FrameworkElement)w.FindName(name);
+                return node.TransformToAncestor(root).TransformBounds(new Rect(node.RenderSize));
+            }
+            Test(Box("WorldFrame")==Box("Promotion") &&
+                !Box("ActionDock").IntersectsWith(Box("WorldFrame")) &&
+                !Box("HudHeader").IntersectsWith(Box("WorldFrame")),"combat safe area "+value.Content);
+            foreach(string id in new[]{"ActionDetail","FoeThreat"})
+            {
+                var label=(TextBlock)w.FindName(id);
+                Test(label.IsVisible && label.ActualHeight>0 && Box(id).Height/label.ActualHeight*label.FontSize>=12.9,
+                    "legible "+id+" at "+value.Content);
+            }
             foreach(var p in new[]{new GridPosition(0,0),new(11,11),new(0,11),new(11,0),f.Player,f.Enemy.Position,f.Grid.Room.Exit})
             {
                 var screen=Roundtrip((Point)call("Arena",p));

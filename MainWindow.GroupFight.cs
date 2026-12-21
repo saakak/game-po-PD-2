@@ -59,7 +59,7 @@ public partial class MainWindow
                 foreach(var unit in f.Foes)
                     if(f.Affects(unit,hover))AimCorners(dc,body(unit),c,.46,"#FFFFBD");
             }
-            else AimCorners(dc,body(f.Enemy),c,.46,f.Aiming?"#7EFFF0":"#FFD97E");
+            else if(!f.ChimeAim)AimCorners(dc,body(f.Enemy),c,.46,f.Aiming?"#7EFFF0":"#FFD97E");
         }
         for(int k=0;k<n;k++)
         {
@@ -67,7 +67,6 @@ public partial class MainWindow
             if(id==-1){PaintHeroAction(dc,f,m,t,player,dir,px);continue;}
             if(id==-2){PaintBearAction(dc,f,m,t,paw!.Value,bearAim,px);continue;}
             var unit=f.Foes[id];
-            bool keeper=id==0 && f.IsKeeper;
             bool resonating=id==0 && f.Resonating;
             bool raised=f.Intent(unit).Strike.HasValue && (m==null || t>=m.ReturnHit+119 || f.Aiming);
             var p=body(unit);
@@ -82,14 +81,13 @@ public partial class MainWindow
                 light(p,c*1.12,"#85F89758");
                 dc.PushOpacity(entry);
             }
-            double swing=0;
             if(m!=null)
             {
                 for(int j=0;j<m.Replies.Length;j++)
                 {
                     if(m.Replies[j].Source!=unit)continue;
                     double age=t-m.ReplyAt(j);
-                    swing=Arc((age+87)/175);
+                    double swing=CaveEncounter.Shoots(unit)?0:Arc((age+87)/175);
                     p+=MotionInk.Direction(p,Arena(m.Replies[j].At))*(px*(swing*3.4-Arc((age+152)/65)));
                 }
                 p+=MotionInk.Direction(player,p)*(px*2.7*m.Recoil(unit,t));
@@ -98,38 +96,7 @@ public partial class MainWindow
             if(vanish>0)dc.PushOpacity(1-vanish);
             dc.DrawEllipse(Ink("#8D201B27"),null,p+new Vector(0,px*6),px*8,px*2);
             if(resonating)light(p,c*1.52,f.InMine?"#79A369EF":"#88FF754F");
-            var feet=p+new Vector(0,7*px-(raised?pulse*px*1.6:0));
-            bool flip=player.X<p.X;
-            if(id==0 && f.Trial!=null)
-            {
-                var sprite=Art($"vault-guardian/{f.State.Seal}/{raised}/{resonating}",40,36,
-                    a=>a.VaultFoe(f.State.Seal,raised,resonating));
-                dc.DrawImage(sprite,new Rect(Pixel(feet-new Vector(20*px,36*px)),new Size(Math.Round(40*px),Math.Round(36*px))));
-            }
-            else if(id==0 && f.Trip is {} trip)
-            {
-                var sprite=Art($"outing-foe/{trip.Id}/{raised}/{resonating}",32,30,a=>a.RoadOpponent(trip,raised,resonating));
-                dc.DrawImage(sprite,new Rect(Pixel(feet-new Vector(15*px,26*px)),new Size(Math.Round(32*px),Math.Round(30*px))));
-            }
-            else if(f.InMine && id==0)
-            {
-                int w=keeper?40:32,h=keeper?34:28;
-                int depth=f.State.MineDepth;
-                var sprite=Art($"mine-foe/{depth}/{raised}/{resonating}",w,h,a=>a.ShaftFoe(depth,raised,resonating));
-                dc.DrawImage(sprite,new Rect(Pixel(feet-new Vector(w*.5*px,(h+(depth==1?pulse*2:0))*px)),
-                    new Size(Math.Round(w*px),Math.Round(h*px))));
-            }
-            else
-            {
-                string key=unit is BossBase boss ? $"chief-{(int)boss.BossKind}" : $"foe-{(int)unit.Kind}";
-                int pose=swing>.1?4:raised?3:m!=null && t<m.PathOf(unit).End?1+m.PathOf(unit).Footfall(t)/4%2:0;
-                var sprite=renderer.ExampleSprite(key,pose);
-                double height=px*(keeper?33:24);
-                double width=height*sprite.PixelWidth/sprite.PixelHeight;
-                if(flip)dc.PushTransform(new ScaleTransform(-1,1,feet.X,feet.Y));
-                dc.DrawImage(sprite,new Rect(Pixel(feet-new Vector(width*.5,height)),new Size(Math.Round(width),Math.Round(height))));
-                if(flip)dc.Pop();
-            }
+            PaintOpponent(dc,f,unit,p,player,px,pulse,m,t,raised);
             if(vanish>0)dc.Pop();
             if(enters)dc.Pop();
         }
@@ -145,20 +112,21 @@ public partial class MainWindow
                 var from=body(hit.Source);
                 var v=MotionInk.Direction(from,point);
                 double lag=t-m.ReplyAt(j);
-                if(lag is >-74 and <225)
+                if(lag is >-148 and <225)
                 {
-                    if((from-point).Length>px*25)ink.Dart(from-new Vector(0,px*3),point,(lag+74)/74,MotionInk.Lava);
+                    if(CaveEncounter.Shoots(hit.Source))ink.Arrow(from-new Vector(0,px*3),point,(lag+148)/148);
+                    else if((from-point).Length>px*25)ink.Dart(from-new Vector(0,px*3),point,(lag+74)/74,MotionInk.Lava);
                     if(hit.Result==StrikeResult.Miss)ink.Rake(point,v,(lag+40)/196,MotionInk.Frost);
                     else ink.Spark(point-v*px*3,lag/190,hit.Result==StrikeResult.Block?MotionInk.Gold:MotionInk.Lava,9);
                 }
                 if(hit.Counter>0 && lag is >70 and <290)
                 {
                     ink.Sweep(player,-v,(lag-72)/155,MotionInk.Gold,16,true);
-                    ink.Spark(from,(lag-131)/147,MotionInk.Gold);
+                    ink.Spark(from,(lag-CounterDelay)/147,MotionInk.Gold);
                 }
                 if(lag is >=0 and <470)
                 {
-                    string label=hit.Result switch {StrikeResult.Block=>$"Блок −{hit.Lost}",StrikeResult.Miss=>"Мимо",_=>$"−{hit.Lost}"};
+                    string label=hit.Result switch {StrikeResult.Hit when hit.Lost==0=>"Спасён",StrikeResult.Block when hit.Lost==0=>"Блок",StrikeResult.Block=>$"Блок −{hit.Lost}",StrikeResult.Miss=>"Мимо",_=>$"−{hit.Lost}"};
                     dc.PushOpacity(Math.Min(1,(470-lag)/136));
                     Caption(dc,label,point-new Vector(0,c*.83+lag*.21),hit.Result==StrikeResult.Block?"#FFDB70":hit.Result==StrikeResult.Miss?"#A5F0FF":"#FF927A");
                     dc.Pop();
@@ -192,6 +160,7 @@ public partial class MainWindow
 
         // Draw the overlap on the victim, irrespective of how many distinct
         // cells the attackers originally aimed at. Keep paws clear of the rim.
+        Rect lastCount=Rect.Empty;
         void ShowThreat(GridPosition at,bool bear)
         {
             int count=f.MarkCount(at);
@@ -210,8 +179,36 @@ public partial class MainWindow
             }
             if(count<=1 || m is {Replies.Length:>0} && t<m.ReplyAt(m.Replies.Length-1)+328 ||
                 m!=null && t<(bear?m.Bear:m.Hero).End)return;
-            var top=p-new Vector(0,c*(bear && story.BearStage>=2?1.57:1.04)+8);
-            Caption(dc,"×"+count,top.Y<8 ? p+new Vector(0,c*.58):top,"#FFCB77");
+            // A second row of enemies can stand directly behind the player.
+            // Keep the text out of their silhouettes and clear of Morosh.
+            double high=c*(bear && story.BearStage>=2?1.57:1.04)+8;
+            ReadOnlySpan<Vector> offsets=[
+                new(0,-high),new(-c*.92,-c*.72),new(c*.92,-c*.72),new(0,c*.55)];
+            foreach(var offset in offsets)
+            {
+                var point=p+offset;
+                var box=new Rect(point.X-18,point.Y-3,36,25);
+                if(box.Top<8 || box.Left<0 || box.Right>Viewport.ActualWidth ||
+                   box.Bottom>Viewport.ActualHeight || lastCount.IntersectsWith(box))continue;
+                bool obscures=false;
+                for(int j=0;j<f.Foes.Count;j++)
+                {
+                    var foe=f.Foes[j];
+                    if(!foe.IsAlive)continue;
+                    var actor=body(foe);
+                    bool large=foe==f.Leader && f.IsKeeper;
+                    double w=c*(large?.81:.54),h=c*(large?1.25:.84);
+                    if(!box.IntersectsWith(new Rect(actor.X-w,actor.Y-h,w*2,h+c*.41)))continue;
+                    obscures=true;
+                    break;
+                }
+                if(obscures)continue;
+                if(bear && box.IntersectsWith(new Rect(player.X-c*.59,player.Y-c*.82,c*1.18,c*1.24)))continue;
+                if(!bear && paw is {} companion && box.IntersectsWith(
+                    new Rect(companion.X-c*.76,companion.Y-c*1.38,c*1.52,c*1.8)))continue;
+                lastCount=Caption(dc,"×"+count,point,"#FFCB77");
+                break;
+            }
         }
         if(!f.Won)
         {

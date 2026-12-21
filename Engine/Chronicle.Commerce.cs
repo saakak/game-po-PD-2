@@ -4,17 +4,36 @@ internal sealed record Commodity(string Name,int Price,int BuyBack,string Use,bo
 
 public sealed partial class Chronicle
 {
+    internal const string Starleaf="Звездолист";
+    private const string DriedStock="stock.dried";
+    // Existing inventories have no provenance. Keep all old leaves usable.
+    // Recipes and ordinary sales use shop stock before hand-picked leaves.
+    internal int FreshLeaves=>Get(Starleaf)-Get(DriedStock);
+    internal int InkLeaves=>Math.Min(2,FreshLeaves+Math.Min(1,Get(DriedStock)));
+    private void ReceivePurchase(string item,int count)
+    {
+        Add(item,count);
+        if(item==Starleaf)Add(DriedStock,count);
+    }
+    private void DeliverLeaves()
+    {
+        // Ready guarantees one fresh leaf. The second may be dried.
+        Values[Starleaf]--;
+        Add(Starleaf,-1);
+        Add("Вяленые груши");
+    }
+
     internal static readonly Commodity[] Goods=[
-        new("Полотно",6,2,"Стёганка, лист крушины, подкладка и ремкомплект"),
-        new("Кожа",9,3,"Броня, клык на шнурке и стремена"),
-        new("Медный лом",5,2,"Колокольчик, ремкомплект, пружина и стремена"),
-        new("Янтарь",12,5,"Лист крушины, воронёный сплав и фляга"),
-        new("Волчий клык",17,7,"Талисман и заказ охотника"),
+        new("Полотно",10,2,"Стёганка, лист крушины, подкладка и ремкомплект"),
+        new("Кожа",15,3,"Броня, клык на шнурке и стремена"),
+        new("Медный лом",9,2,"Колокольчик, ремкомплект, пружина и стремена"),
+        new("Янтарь",21,5,"Лист крушины, воронёный сплав и фляга"),
+        new("Волчий клык",27,7,"Талисман и заказ охотника"),
         new("Семена",2,0,"Сад Друида"),
         new("Перегной",4,1,"Более щедрый урожай"),
         new("Вяленые груши",9,3,"+12 энергии или сырьё для тоника"),
         new("Кварц",0,3,"Руны, сплавы, фляга и пружина"),
-        new("Звездолист",22,7,"Ветвь рассвета, живица, настой и корм для Мороша",true),
+        new(Starleaf,22,7,"Сушёный лист для настоев, рун и корма. Мира примет один в пару к свежему.",true),
         new("Черничный мёд",15,5,"+22 энергии при употреблении",true),
         new("Ягоды",0,2,"Настой, живица и ягодный тоник"),
         new("Спелые ягоды",0,4,"Корм для Мороша и поручения травника"),
@@ -40,7 +59,38 @@ public sealed partial class Chronicle
         .Select(g=>new TrophyStack(g,Get(g.Name),Sale(g)));
     internal int TrophyPurse()=>(int)Math.Min(int.MaxValue,TrophyStock().Sum(row=>row.Amount));
 
-    internal bool SellToMira(IReadOnlyList<TrophyStack> lot)=>HoursOpen!=0 && Trail.Nearby(this,Market.Mira) && PayTrophies(lot);
+    internal bool AtBuyer(bool thorn)
+    {
+        if(Battle!=null || Region!="Долина" || !thorn && HoursOpen==0)return false;
+        var counter=thorn?ContactAt("forge",new(VelisQuarter.Forge,VelisQuarter.Door)):
+            new System.Windows.Point(Market.Mira.X,Market.Mira.Y);
+        return new WorldNavigation().CanInteract(this,new(X,Y),counter);
+    }
+    internal bool SellToMira(IReadOnlyList<TrophyStack> lot)=>AtBuyer(false) && PayTrophies(lot);
+    internal bool SellToThorn(IReadOnlyList<TrophyStack> lot)=>AtBuyer(true) && PayTrophies(lot);
+
+    internal int GearBid(Gear item)
+    {
+        if(item.Worn || !Bag.Contains(item) || !Outfitting.Wearable(item) || item.Quality==GearQuality.Legendary ||
+            item.Rune!=0 || item.Lining!=0 || item.Slot=="Заказ")return 0;
+        var design=Outfitting.Profile(item);
+        // Keep irreplaceable and unrecognised gear. A worn item is never part of a lot.
+        if(design?.Unique==true || design==null && (item.Name!=PersonalWeapon || item.Slot!=WeaponSlot))return 0;
+        int basePrice=design is {Price:>0}?design.Price/3:design?.Tier>=2?17:10;
+        return Math.Max(1,basePrice*Math.Clamp(item.Durability,0,12)/12);
+    }
+    internal bool SellGear(bool thorn,Gear item,int offer)
+    {
+        if(offer<=0 || !AtBuyer(thorn) || GearBid(item)!=offer || Coins>int.MaxValue-offer ||
+            Bag.Count(g=>g.Id==item.Id)!=1 || !Bag.Remove(item))return false;
+        Coins+=offer;
+        return true;
+    }
+    internal bool TradeAtCounter(bool thorn,Commodity good,bool sell,int count,int stock,int quoted)
+    {
+        if(!AtBuyer(thorn) || thorn && !sell || Get(good.Name)!=stock || quoted!=(sell?Sale(good):Offer(good)))return false;
+        return ExchangeGoods(good,sell,count);
+    }
 
     // Check the whole quote before removing anything. The button from an
     // older screen must never sell a new stack or a crafting ingredient.
@@ -64,12 +114,17 @@ public sealed partial class Chronicle
 
     internal bool TradeGood(Commodity good,bool sell,int count=1)
     {
-        if(Battle!=null || HoursOpen==0 || !Goods.Contains(good) || count is <1 or >99)return false;
+        return Battle==null && HoursOpen!=0 && ExchangeGoods(good,sell,count);
+    }
+    private bool ExchangeGoods(Commodity good,bool sell,int count)
+    {
+        if(!Goods.Contains(good) || count is <1 or >99)return false;
         int price=sell?Sale(good):Offer(good);
         if(price<=0 || !sell && good.FairOnly && !MarketDay || sell && Get(good.Name)<count || !sell && Coins<price*count)return false;
+        if(sell && Coins>int.MaxValue-price*count || !sell && Get(good.Name)>int.MaxValue-count)return false;
         int delta=sell?-count:count;
         Coins-=delta*price;
-        Add(good.Name,delta);
+        if(sell)Add(good.Name,delta);else ReceivePurchase(good.Name,count);
         return true;
     }
     internal bool ShopQuartz(int count=1)

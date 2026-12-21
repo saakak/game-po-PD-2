@@ -17,6 +17,9 @@ static void CheckFloor(GridManager grid)
     Require(reachable.Count + 1 == grid.Tiles.Cast<GridTile>().Count(t => t.IsWalkable), "Изолированная ниша");
 }
 
+EiraChecks.Run();
+OpeningBalanceChecks.Run();
+LegendChecks.Run();
 WorldChecks.Run();
 BywayChecks.Run();
 DungeonChecks.Run();
@@ -229,6 +232,7 @@ for (int seed = 0; seed < 10; seed++)
 }
 Console.WriteLine($"{Enum.GetValues<BiomeType>().Length * 256} connected layouts, 30 complete routes, {exits} exits, {chests} single-claim chests, {shops} merchant visits.");
 Console.WriteLine($"{suspended} cleared-room reloads, {mechanisms} gate rewards, free passage on other routes.");
+HighwayChecks.Run();
 
 static void StandBy(RunManager run, GridPosition p)
 {

@@ -214,9 +214,10 @@ internal sealed partial class VelisArt
         }
     }
 
-    internal void VaultFoe(SealRoom room,bool raised,bool enraged)
+    internal void VaultFoe(SealRoom room,bool raised,bool enraged)=>VaultFoe(room,raised?3:0,enraged);
+    internal void VaultFoe(SealRoom room,int pose,bool enraged)
     {
-        int pose=raised ? 3:0;
+        bool raised=pose==3;
         if(room==SealRoom.Ancient)
         {
             // A hollow crown, a robe of strips, and a stolen bell in place of a face.
@@ -231,7 +232,7 @@ internal sealed partial class VelisArt
             }
             for(int s=-1;s<=1;s+=2)
             {
-                int x=20+14*s,y=raised?9:22;
+                int x=20+14*s,y=raised?9:pose==4?28:22;
                 Ray(20+8*s,18,6*s,y-18,0x120e1c,5);
                 Box(x-4,y-3,8,8,0x4f4167,Ink);
                 Box(x-4,y-3,8,4,Honey,Abyss);
@@ -245,6 +246,15 @@ internal sealed partial class VelisArt
             for(int s=-1;s<=1;s+=2){Bar(20+4*s-2,12,5,2,light);Bar(20+4*s,13,1,4,light);}
             Box(13,18,15,4,Oak,Abyss);Bar(15,19,11,1,Honey);
             Box(17,20,7,7,light,Abyss);Bar(19,22,2,2,Chalk);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Ray(20+7*s,10,2*s,6,0x69446c,2);
+                Ray(20+8*s,18,-3*s,5,Honey);
+                Bar(20+s*9,8,2,2,Gleam);
+                for(int j=0;j<3;j++)Bar(20+s*(3+j),27+j,1,2,Brass);
+            }
+            Bar(19,26,3,2,BrassDark);Bar(19,25,3,2,light);
+            Bar(19,4,2,2,Gleam);
             return;
         }
         if(room is SealRoom.Choir or SealRoom.Foundry)

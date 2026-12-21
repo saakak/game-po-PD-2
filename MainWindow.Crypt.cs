@@ -163,6 +163,9 @@ public partial class MainWindow
         }
         var panel=GatePanel(f);
         double opened=motion is {Clearing:true}?TurnMotion.Smooth((age-motion.KillAt-108)/224):f.Won?1:0;
+        // The last hit and the moving gate are still on screen after Won.
+        // Show the exit instruction with the opening without delaying input.
+        ActionBox.Opacity=f.Won && !f.CanLoot?opened:1;
         int lift=(int)Math.Round(opened*4),side=f.Grid.Room.ExitNormal.Y;
         var stone=f.Dungeon?.Rock(f.State.Floor)??(f.InMine?SealRoom.None:f.Trip?.Id==EncounterId.Challenge?SealRoom.Prism:
             f.State.Seal==SealRoom.None?SealRoom.Stone:f.State.Seal);
@@ -175,8 +178,12 @@ public partial class MainWindow
 
         var pulse=.5+.5*Math.Sin(Seconds*9);
         var aim=Aim(cursor);
+        // Keep the committed footprint until impact. The solver already
+        // knows next turn, but the player is still watching this one.
+        bool signatureTurn=motion!=null && (motion.SignatureReply>=0 || f.Signature!=0) && age<motion.ReadyAt;
+        bool oldStamp=motion is {SignatureReply:>=0} && age<motion.ReplyAt(motion.SignatureReply);
         var inspected=f.Group && f.WindingUp ? f.OpponentAt(aim):null;
-        var landing=f.SpecialAim ? f.Preview?.Landing:f.Aiming ? f.Landing : null;
+        var landing=f.SpecialAim ? f.Preview?.Landing:f.Aiming && !f.ChimeAim ? f.Landing : null;
         foreach(var tile in f.Grid.Tiles)
         {
             if(!tile.IsWalkable) continue;
@@ -197,17 +204,31 @@ public partial class MainWindow
             if(walkPreview.Contains(pos))
                 dc.DrawRectangle(null,new Pen(Ink(pos==CaveEncounter.Trap && f.State.TrapArmed && f.AllySpikeDamage>0 || f.Marked(pos) ? "#FFAA62":"#83F3DA"),2),rect);
             if(pos==aim) dc.DrawRectangle(Ink("#38FFED96"),new Pen(Ink("#FFF2AE"),2),rect);
-            if(f.Marked(pos))
+            bool previous=oldStamp && motion!.From.Footprint!.Contains(pos);
+            if(signatureTurn?previous:f.Marked(pos))
             {
                 dc.PushOpacity(.68+.32*pulse);
-                dc.DrawRectangle(Ink("#BCDA302D"),new Pen(Ink("#FFAE64"),4),rect);
+                bool echo=!previous && f.EchoAt(pos);
+                int pattern=previous?motion!.From.Signature:f.SignatureAt(pos)?f.Signature:0;
+                dc.DrawRectangle(Ink(echo?"#C29D3253":"#BCDA302D"),new Pen(Ink(echo?"#FFB2D2":"#FFAE64"),4),rect);
+                if(pattern!=0)SignatureMark(dc,p,scale,pattern,pulse);
+                else if(echo)
+                {
+                    var line=new Pen(Ink("#FFDEEF"),Math.Max(2,scale));
+                    double half=Math.Round(c*.16);
+                    for(int i=-1;i<=1;i+=2)
+                    {
+                        dc.DrawLine(line,p+new Vector(i*half,0),p+new Vector(0,-half));
+                        dc.DrawLine(line,p+new Vector(i*half,0),p+new Vector(0,half));
+                    }
+                }
                 dc.Pop();
                 bool selected=inspected!=null && f.Affects(inspected,pos);
                 dc.DrawRectangle(Ink(selected?"#FFFFCD":"#FFDA78"),null,new Rect(rect.X+5,rect.Bottom-6,rect.Width-10,3));
                 // Gold corners link just this attack to the focused enemy.
                 // Keep all other red cells visible, including overlaps.
                 if(selected)AimCorners(dc,p,c,.36,"#FFFFBD");
-                for(int i=0;i<3;i++)
+                for(int i=0;pattern==0 && i<3;i++)
                 {
                     double y=rect.Bottom+Math.Round(3+pulse*5)+i*scale;
                     dc.DrawRectangle(Ink("#FF643B"),null,new Rect(p.X-scale*(i+1),y,scale*2*(i+1),scale));
@@ -221,6 +242,11 @@ public partial class MainWindow
                 dc.DrawRectangle(Ink(danger?"#45FD872A":"#395DECC4"),new Pen(Ink(danger?"#FFDB78":"#64FFE6"),4),rect);
             }
         }
+
+        if(motion is {SignatureReply:>=0})PaintSignature(dc,motion,age,scale);
+        if(!signatureTurn && !f.Aiming && signatureStep is {} safe && !story.Has("help.off"))
+            PaintEscape(dc,Arena(safe),c,pulse);
+        if(f.ChimeAim)PaintChimeAim(dc,f,c,pulse);
 
         if(f.Grid.Room.Chest is {} chest)
         {
@@ -244,6 +270,9 @@ public partial class MainWindow
         if(f.Group)
         {
             DrawGroup(dc,f,motion,age,player,scale,pulse,Light);
+            if(!f.Aiming && !Resolving(f) && aim==f.Enemy.Position && f.LegendBonus>0 && f.AttackProblem==null)
+                foreach(var hit in f.Splash())AimCorners(dc,Arena(hit.Foe.Position),c,.43,"#FFE584");
+            PaintChimeTargets(dc,f);
             return;
         }
         Point enemy=motion==null?Arena(f.Enemy.Position):ProjectStep(motion.Enemy.At(age));
@@ -254,7 +283,7 @@ public partial class MainWindow
         var dir=MotionInk.Direction(player,enemy);
         var towards=motion is {Result:not StrikeResult.None} ? MotionInk.Direction(enemy,Arena(motion.Impact)):-dir;
         double clash=motion is {Result:not StrikeResult.None} ? age-motion.ReturnHit:double.MaxValue;
-        double swing=TurnMotion.Arc((clash+87)/175);
+        double swing=CaveEncounter.Shoots(f.Enemy)?0:TurnMotion.Arc((clash+87)/175);
         enemy+=towards*(scale*(swing*3.4-TurnMotion.Arc((clash+152)/65)));
         if(motion!=null)
         {
@@ -272,39 +301,10 @@ public partial class MainWindow
             if(!enemyVisible)return;
             if(vanish>0)dc.PushOpacity(1-vanish);
             ActorShadow(enemy);
-            if(f.Dungeon!=null)
-            {
-                string key=f.Enemy is BossBase boss ? $"chief-{(int)boss.BossKind}" : $"foe-{(int)f.Enemy.Kind}";
-                int pose=raised?3:swing>.1?4:0;
-                var sprite=renderer.ExampleSprite(key,pose);
-                double height=scale*(f.IsKeeper?33:24);
-                double width=height*sprite.PixelWidth/sprite.PixelHeight;
-                var feet=enemy+new Vector(0,7*scale-(raised?pulse*scale*1.6:0));
-                if(f.Resonating)Light(enemy,c*1.45,"#88FF754F");
-                if(player.X<enemy.X)dc.PushTransform(new ScaleTransform(-1,1,feet.X,feet.Y));
-                dc.DrawImage(sprite,new Rect(Pixel(feet-new Vector(width*.5,height)),new Size(Math.Round(width),Math.Round(height))));
-                if(player.X<enemy.X)dc.Pop();
-            }
-            else if(f.Trip is {} trip)
-            {
-                if(f.Resonating)Light(enemy,c*1.5,"#5F82CFFF");
-                Sprite($"outing-foe/{trip.Id}/{raised}/{f.Resonating}",32,30,a=>a.RoadOpponent(trip,raised,f.Resonating),
-                    enemy,-15,-19-(raised?pulse*3:0));
-            }
-            else if(f.Trial!=null)
-            {
-                if(f.Resonating) Light(enemy,c*1.7,f.State.Seal==SealRoom.Ancient ? "#8888F6FF":"#80FF5824");
-                Sprite($"vault-guardian/{f.State.Seal}/{raised}/{f.Resonating}",40,36,
-                    a=>a.VaultFoe(f.State.Seal,raised,f.Resonating),enemy,-20,7-36-(raised ? 2*pulse:0));
-            }
-            else if(f.InMine)
-            {
-                if(f.IsKeeper) Light(enemy,c*1.65,f.Resonating?"#61F54930":"#404CEADB");
-                int width=f.IsKeeper ? 40:32,height=f.IsKeeper ? 34:28;
-                Sprite($"mine-foe/{depth}/{raised}/{f.Resonating}",width,height,a=>a.ShaftFoe(depth,raised,f.Resonating),
-                    enemy,-width/2,7-height-(raised?pulse*2:0)-(depth==1?pulse*2:0));
-            }
-            else Sprite("walker"+raised,30,25,a=>a.Walker(raised),enemy,-15,raised ? -18-pulse*2:-17);
+            if(f.Resonating || f.InMine && f.IsKeeper)
+                Light(enemy,c*1.5,f.Trip!=null?"#5F82CFFF":f.InMine && !f.Resonating?"#404CEADB":
+                    f.State.Seal==SealRoom.Ancient?"#8888F6FF":"#80FF5824");
+            PaintOpponent(dc,f,f.Enemy,enemy,player,scale,pulse,motion,age,raised);
             if(vanish>0)dc.Pop();
         }
         // Sort by the interpolated feet, including the frame when a cub
@@ -317,7 +317,9 @@ public partial class MainWindow
         if(enemy.Y>player.Y)Opponent();
         if(hasBear && paw.Y>player.Y && paw.Y>enemy.Y)Companion();
         if(motion!=null)PaintContact(dc,f,motion,age,player,enemy,cub,scale);
+        PaintChimeTargets(dc,f);
         if(f.Won && !enemyVisible)PaintExitGuide(dc,f);
+        if(patrolCell is {} suggested)PaintPatrolMark(dc,suggested,c);
         if(raised && f.State.Strike is GridPosition marked)
         {
             var at=Arena(marked);

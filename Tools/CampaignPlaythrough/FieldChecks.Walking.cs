@@ -65,7 +65,11 @@ internal sealed partial class FieldChecks
         Press(Screen(State.X+5,State.Y-2),true);Move(6);
         var delta=Where()-start;
         Test(delta.X>.3 && delta.Y<-.12 && (bool)get("steering"),"hold, arbitrary heading");
-        Release();start=Where();Move(6);
+        double gait=(double)get("walkCycle");
+        Release();start=Where();Move(1);
+        Test(start==Where() && (double)get("plantTime")>0,"settling feet stay on the clicked ground");
+        Move(5);
+        Test((double)get("plantTime")==0 && (double)get("walkCycle")==gait,"standing still makes no extra footstep");
         Test(start==Where(),"release cancels motion");
         // A rapid drag past the slop threshold before the 150 ms deadline
         // starts steering, even if it began over a clickable door or NPC.

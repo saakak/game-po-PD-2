@@ -122,8 +122,15 @@ internal static class MasteryGearChecks
             var step=f.Steps().Keys.First(p=>p!=f.Player);
             Check(f.Select(step) && !f.TrapFired && f.TurnsLeft==remaining-1,label+" cooldown");
         }
+        // The keeper can wound the cub while the charge is cooling down.
+        // Finishing the cooldown must never enable a charge without its actor.
+        before=h.Snapshot();
         f.AimMastery();
-        Check(f.SpecialAim,label+" ready");
+        Check(f.TurnsLeft==0 && before==h.Snapshot(),label+" cooldown ended without a turn");
+        if(bear && h.BearHp==0)
+            Check(f.BearDown && !f.SpecialAim && f.Preview==null && f.Feedback.Contains("ранен"),label+" wounded");
+        else
+            Check(f.SpecialAim && (!bear || f.Deployed),label+" ready");
     }
 
     private static void Armour(string role,int rank,bool plate)

@@ -7,7 +7,7 @@ namespace LabyrinthOfAncients;
 
 public partial class MainWindow
 {
-    private void College(string result="")
+    private void College(string result="",int balanced=0,int previous=0)
     {
         Sheet("Ирден   ·   Дом мастеров");
         SheetFrame.MaxWidth=780;
@@ -19,6 +19,7 @@ public partial class MainWindow
         if(story.DutyLine("masters") is {} greeting && result.Length==0)Say(greeting);
         if(result.Length>0)Options.Children.Add(Description(HudArt.Forge,"Рута",result,true));
         else Say("Разлом вырвал заклёпки из петель. С них у нас и начинают.");
+        if(balanced>0)ShowWeights(previous,balanced,balanced);
         if(story.FieldArtisan)
         {
             Say($"Рута · У тебя уже есть лицензия. {story.Trade} совершенствует ремесло в Тарве. Кузнец и маг-рунник учатся у меня.");
@@ -76,38 +77,53 @@ public partial class MainWindow
         Back();
     }
 
-    private void WeighParts(int first=-1,string note="")
+    private void ShowWeights(int from,int load,int target)
     {
-        Sheet("Практика Руты   ·   Весы",story.Smith ?
-            "Подбери две разные гири, чтобы уравновесить отливку. На каждой выбит вес.":
-            "Две грани кварца должны уравновесить оправу. Выбери пару по весу.");
-        int[] marks=story.WorkMarks;
-        string line=first<0?"Положи первый груз на чашу.":
-            marks[first]>=story.WorkGoal?$"На чаше {marks[first]}. Сними этот груз, чтобы взять более лёгкий.":
-            $"На чаше {marks[first]}. Осталось набрать {story.WorkGoal-marks[first]}.";
-        int load=first<0?0:marks[first];
-        PixelScene(Art($"balance/{load}/{story.WorkGoal}/{story.Runist}",216,52,a=>a.BalanceBeam(load,story.WorkGoal,story.Runist)),648,156);
-        Options.Children.Add(Description(HudArt.Clock,$"Справа   ·   {story.WorkGoal} мер",line,true));
-        if(note!="")Say(note);
-        Say("Удачная смена займёт 45 игровых минут и даст очко ремесла. Ошибки ничего не стоят. Материал выдаёт мастерская.");
+        int start=Math.Clamp(target-from,-6,6),end=Math.Clamp(target-load,-6,6);
+        var picture=PixelScene(Art($"balance/{load}/{target}/{story.Runist}",216,52,
+            a=>a.BalanceBeam(load,target,story.Runist)),648,156);
+        if(start==end){if(load!=0)Flutter(picture,true);return;}
+        var still=picture.Source;
+        int previous=99;
+        PlayMini(.43,23,t=>{
+            if(t>=1){picture.Source=still;return;}
+            int tilt=(int)Math.Round(Math.Clamp(end+(start-end)*Math.Cos(t*6)*Math.Pow(1-t,2),-6,6));
+            if(previous==tilt)return;
+            previous=tilt;
+            var frame=new VelisArt(216,52);
+            frame.BalanceBeam(load,target,story.Runist,tilt);
+            picture.Source=frame.Image();
+        });
+    }
+
+    private void WeighParts(int first=-1,string note="",int from=0)
+    {
+        var marks=story.WorkMarks;
+        int goal=story.WorkGoal,load=first<0?0:marks[first];
+        Sheet("Практика Руты   ·   Весы",$"Подбери два груза на {goal} мер.   ·   45 мин.   ·   +1 очко ремесла");
+        ShowWeights(from,load,goal);
+        string line=first<0?"Выбери первый груз":load>=goal?"Сними груз и выбери легче":$"Добавь ещё {goal-load}";
+        var feedback=Line(note.Length>0?note:$"{load} / {goal}   ·   {line}",16,"#FFDE97",true);
+        feedback.HorizontalAlignment=HorizontalAlignment.Center;
+        Options.Children.Add(feedback);
         DeadlineWarning(45);
         for(int i=0;i<marks.Length;i++)
         {
             int pick=i;
             var button=Choice($"Груз {i+1}   ·   Вес {marks[i]}"+(i==first?"   ·   Снять с чаши":""),()=>{
                 gameAudio.PlayCue("wood");
-                if(first==pick){WeighParts();return;}
+                if(first==pick){WeighParts(from:load);return;}
                 if(first<0){WeighParts(pick);return;}
                 int n=marks[first]+marks[pick];
-                if(n!=story.WorkGoal)
+                if(n!=goal)
                 {
-                    WeighParts(-1,$"{marks[first]} + {marks[pick]} = {n}. "+(n>story.WorkGoal?"Слишком тяжело.":"Слишком легко.")+" Попробуй другую пару.");
+                    WeighParts(-1,$"{n} / {goal}   ·   "+(n>goal?"Слишком тяжело":"Слишком легко")+"   ·   Ещё раз",n);
                     return;
                 }
                 if(story.FinishPractice(first,pick))
                 {
                     gameAudio.PlayCue(story.Smith?"forge-2":"resonance");
-                    College($"Верно! {marks[first]} + {marks[pick]} = {n}. Смена окончена. +1 очко ремесла.");
+                    College($"Равновесие!   {marks[first]} + {marks[pick]} = {n}   ·   Ремесло +1",n,load);
                 }
                 else College("Следующую смену можно взять завтра.");
             });
@@ -115,7 +131,7 @@ public partial class MainWindow
         }
         Choice("Подсказка",()=>{
             int index=Enumerable.Range(0,marks.Length).First(i=>marks.Where((_,j)=>i!=j).Any(v=>v+marks[i]==story.WorkGoal));
-            WeighParts(index,"Рута   ·   Первую гирю поставлю сама. Найди вторую, чтобы добрать остаток.");
+            WeighParts(index,$"Рута   ·   Первый груз уже на чаше. Добавь ещё {goal-marks[index]}.",load);
         });
         Choice("Вернуться к Руте",()=>College());
         Back();

@@ -73,27 +73,25 @@ public partial class MainWindow
         Action<double,Action> layer,Action<Building,Action> facade,Action<BitmapSource,int,int> put,
         Action<int,int,int,int> shade,Action<int,int> plant)
     {
-        void BankEdge(int start,int last,bool north)
+        // Reeds follow the same contour as the ground and the collision
+        // mask. In particular there is no bank across the road at y=45.
+        foreach(int col in new[]{7,15,28,39,49,55,61,79,89,113,126,141,148,159,171,180,187})
         {
-            int v=(north?North*Tile-8:South*Tile+8)-12;
-            if(!visible(start*Tile-8,v-10,(last-start+1)*Tile,48))return;
-            for(int col=start;col<=last;col+=8)
+            int left=col*Tile;
+            int bottom=ValleyCoast.South(left);
+            if(visible(left-12,bottom-19,50,45))
             {
-                int left=col*Tile-8,n=Math.Min(8,last+1-col)*Tile;
-                if(!visible(left,v-10,n,48))continue;
-                put(Art($"meadow/{col}/{north}",n,24,a=>a.MeadowEdge(left,north)),left,v);
-                if(n<50)continue;
-                int u=left+14+col%19;
-                put(Art("reed1",21,20,a=>a.Reeds(false)),u,v-4);
-                if(col%3!=0)put(Art("lily",20,14,a=>a.Lily()),u+23,v+(north?-14:24));
+                put(Art("reed1",21,20,a=>a.Reeds(false)),left-9,bottom-15);
+                if(col%3!=0)put(Art("lily",20,14,a=>a.Lily()),left+13,ValleyCoast.South(left+22)+12);
+            }
+            if(col<73)continue;
+            int top=ValleyCoast.North(left);
+            if(visible(left-12,top-30,50,40))
+            {
+                put(Art("reed0",21,20,a=>a.Reeds(true)),left-10,top-17);
+                if(col%3==0)put(Art("lily",20,14,a=>a.Lily()),left+13,ValleyCoast.North(left+22)-24);
             }
         }
-        BankEdge(73,130,true);
-        BankEdge(137,192,true);
-        BankEdge(5,67,false);
-        BankEdge(73,85,false);
-        BankEdge(116,130,false);
-        BankEdge(137,192,false);
         // East of the watch the standard tree pass already reads the terrain.
         foreach(var (x,y) in WatchLight.Trees)if(x<55)plant(x,y);
         foreach(var (x,y,n) in WatchLight.Rails)

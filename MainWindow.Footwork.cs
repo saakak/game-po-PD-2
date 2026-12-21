@@ -7,7 +7,7 @@ namespace LabyrinthOfAncients;
 public partial class MainWindow
 {
     private bool lookLeft,bearLeft;
-    private double bearStride;
+    private double bearStride,plantTime;
     private bool bearWalking;
 
     private System.Windows.Media.Imaging.BitmapSource HeroBadge(string name,int stage,string weapon)=>
@@ -28,7 +28,7 @@ public partial class MainWindow
         var feet=Pixel(Screen(story.X,story.Y))+new Vector(0,FeetPixels*Scale);
         if(story.Mounted)
         {
-            int pose=moving ? 1+(int)(walkCycle*2):0;
+            int pose=moving ? 1+(int)(walkCycle*4)%2:0;
             string weapon=story.WeaponArt;
             var rider=Art($"rider/{story.Name}/{pose}/{story.TrainingStage}/{weapon}",43,40,
                 a=>a.Rider(story.Name,pose,story.TrainingStage,weapon));
@@ -38,8 +38,9 @@ public partial class MainWindow
             if(lookLeft)dc.Pop();
             return;
         }
-        int frame=moving ? (int)(walkCycle*8)%8 : IdleFrame(Seconds);
-        var sprite=VelisArt.Fighter(story.Name,story.TrainingStage,moving?HeroAct.Walk:HeroAct.Rest,frame,lookLeft,weapon:story.WeaponArt);
+        HeroAct gait=moving?HeroAct.Walk:plantTime>0?HeroAct.Plant:HeroAct.Rest;
+        int frame=gait==HeroAct.Rest?IdleFrame(Seconds):(int)(walkCycle*8)%8;
+        var sprite=VelisArt.Fighter(story.Name,story.TrainingStage,gait,frame,lookLeft,weapon:story.WeaponArt);
         dc.DrawEllipse(Ink("#50231723"),null,feet,8*Scale,2*Scale);
         dc.DrawImage(sprite,new Rect(feet.X-VelisArt.FootX*Scale,feet.Y-VelisArt.FootY*Scale,
             VelisArt.PoseWidth*Scale,VelisArt.PoseHeight*Scale));
@@ -47,7 +48,7 @@ public partial class MainWindow
 
     private void PaintCompanion(DrawingContext dc)
     {
-        int stage=story.BearStage,frame=bearWalking?1+(int)(bearStride*2)%2:IdleFrame(Seconds)==2?5:0;
+        int stage=story.BearStage,frame=bearWalking?VelisArt.BearStep((int)(bearStride*8)):IdleFrame(Seconds)==2?5:0;
         var (width,height)=VelisArt.BearSize(stage);
         var ground=Pixel(Screen(bearPosition.X,bearPosition.Y))+new Vector(0,FeetPixels*Scale);
         var sprite=Art($"morosh/{stage}/{frame}",width,height,a=>a.Morosh(stage,frame));

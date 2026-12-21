@@ -21,8 +21,70 @@ internal sealed partial class FieldChecks
             "displayed price "+label+" "+price);
     }
 
+    private void CheckPackQuote(string name,int expected,string shot)
+    {
+        BagActions.Select(Options,name);
+        w.UpdateLayout();
+        var bag=Options.Children.OfType<Grid>().Single(g=>Equals(g.Tag,"rucksack"));
+        var pane=bag.Children.OfType<Border>().Single(c=>Grid.GetColumn(c)==2);
+        var details=(StackPanel)pane.Child;
+        var quote=details.Children.OfType<StackPanel>().SelectMany(p=>p.Children.OfType<CurrencyStrip>())
+            .Single(q=>Equals(q.Tag,"sale.bid"));
+        var bounds=quote.TransformToAncestor(pane).TransformBounds(new Rect(quote.RenderSize));
+        Test(quote.IsVisible && expected>0 && quote.Value==expected && new Rect(pane.RenderSize).Contains(bounds) &&
+            details.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("Торн в Велисе") && t.Text.Contains("Мира в Тарве")),
+            "local buyers and visible quote "+name+" "+expected);
+        Shot(shot);
+    }
+    private void CounterTrip()
+    {
+        New("Крюкарь");Go("Выйти на улицу");Teach();
+        Go("Доска заказов");Pick("Принять заказ");
+        Go("Засов заставы");Pick("Поднять засов");
+        EarnTravelGear();
+        int cash=State.Coins,value=State.TrophyPurse();
+        var trophy=State.TrophyStock().ToArray();
+        Test(value>0 && !State.SellToThorn(trophy),"no remote sales");
+        Go("Личный дом");
+        KeyPress(Key.I);
+        CheckPackQuote("Медный лом",State.Sale(Chronicle.Goods.Single(g=>g.Name=="Медный лом")),"buyer-scrap");
+        Pick("Трофеи");CheckPackQuote("Бронзовая бляха",value,"buyer-bag");Pick("Продать   ·   Торн");
+        int limit=560;
+        while(get("destination")!=null && limit-->0)tick(1);
+        Test(limit>0 && State.AtBuyer(true) && State.Coins==cash && Option("Выбрать трофеи"),"walk from home to buyer without selling");
+        Shot("buyer-stall");Pick("Выбрать трофеи");Pick("Назад к списку");
+        Test(State.TrophyPurse()==value && State.Coins==cash,"review only");
+        Pick("Выбрать трофеи");Pick("Продать выбранное");
+        Test(State.TrophyPurse()==0 && State.Coins==cash+value && !State.SellToThorn(trophy),"paid once");
+        Back();Reload();Test(State.Coins==cash+value && State.TrophyPurse()==0,"receipts saved");
+        Go("Кузница Торна");Pick("Открыть кузницу");
+        Pick("Купить железо");
+        var oldForge=Options.Children.OfType<Button>().Single(b=>b.Content is TextBlock t && t.Text.Contains("Выковать •"));
+        int metalBefore=State.Get("Железо"),cashBefore=State.Coins;
+        Pick("Выковать •");
+        oldForge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Test(metalBefore>=2 && State.Get("Железо")==metalBefore-1 && State.Coins==cashBefore-State.ForgeFee,
+            "a second event from the previous forge sheet spends nothing");
+        Back();
+        var worn=State.Bag.Single(g=>g.Worn);
+        var spare=State.Bag.Single(g=>!g.Worn);
+        int quote=State.GearBid(spare);cash=State.Coins;
+        Test(State.GearBid(worn)==0 && !State.SellGear(true,worn,quote) && quote>0,"equipped gear protected");
+        KeyPress(Key.I);CheckPackQuote("Надеть   ·   "+spare.Name,quote,"buyer-spare");
+        Pick("Продать   ·   Торн");tick(10);
+        Pick(spare.Name);Shot("buyer-confirm");Pick("Оставить себе");
+        Test(State.Bag.Count==2 && State.Coins==cash,"cancel spare sale");
+        Pick(spare.Name);Pick("Подтвердить продажу");
+        Test(State.Bag.Single()==worn && State.Coins==cash+quote && !State.SellGear(true,spare,quote),"selected gear removed once");
+        Back();Reload();
+        Test(State.Coins==cash+quote && quote<Chronicle.SupplyPrice+State.ForgeFee && State.Bag.Count==1,
+            "buy, forge and sell is a net loss after reload");
+        Exit();
+    }
+
     private void CoinsAndContract()
     {
+        CounterTrip();
         New("Мечник");
         var purse=(CurrencyStrip)w.FindName("JourneyPurse");
         void Balance(int amount)

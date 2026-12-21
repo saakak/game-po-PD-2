@@ -83,6 +83,20 @@ public sealed partial class GameAudio : ISampleProvider, IDisposable
         if (Directory.Exists(folder))
             foreach (string file in Directory.EnumerateFiles(folder, "*.wav").OrderBy(p=>p))
                 LoadClip(Path.GetFileNameWithoutExtension(file).Split('.')[0], file);
+        // The small harp plays a consonant triad from the same glass chime
+        // as the lock. Separate keys also allow the notes to ring together.
+        string chime=Path.Combine(folder,"resonance.wav");
+        LoadClip("harp-0",chime,.75);
+        LoadClip("harp-1",chime,.9375);
+        LoadClip("harp-2",chime,1.125);
+        // Shorter sabre and heavier hunting bow, with two distinct takes
+        // each. The source recordings ship with the other weapon sounds.
+        foreach(string take in new[]{".wav",".2.wav"})
+        {
+            LoadClip("Highwayman-attack",Path.Combine(folder,"sword"+take),1.16);
+            LoadClip("Poacher-attack",Path.Combine(folder,"ChthonicArcher-attack"+take),.86);
+        }
+        LoadBells();
         SetBiome(null);
         TryOutput();
     }
@@ -106,7 +120,7 @@ public sealed partial class GameAudio : ISampleProvider, IDisposable
         }
     }
 
-    private void LoadClip(string cue, string path)
+    private void LoadClip(string cue,string path,double pitch=1)
     {
         try
         {
@@ -118,7 +132,7 @@ public sealed partial class GameAudio : ISampleProvider, IDisposable
             byte[] data = new byte[wav.Length];
             wav.ReadExactly(data);
             int stride = format.BlockAlign;
-            double step = (double)format.SampleRate / Rate;
+            double step = pitch*format.SampleRate / Rate;
             var samples = new float[(int)(wav.SampleCount / step)];
             float Sample(int i)
             {

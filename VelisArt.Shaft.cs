@@ -169,22 +169,15 @@ internal sealed partial class VelisArt
         }
     }
 
-    internal void ShaftFoe(int depth,bool raised,bool resonating)
+    internal void ShaftFoe(int depth,bool raised,bool resonating)=>ShaftFoe(depth,raised?3:0,resonating);
+    internal void ShaftFoe(int depth,int pose,bool resonating)
     {
         if(depth!=3)
         {
-            Denizen(depth==1 ? EnemyType.EchoWraith:EnemyType.MineWarden,raised?3:0);
-            if(!raised) return;
-            if(depth==1)
-            {
-                for(int s=-1;s<=1;s+=2){Ray(15+9*s,12,s*4,-5,0xb19af0,2);Bar(15+s*12,6,2,3,Chalk);}
-            }
-            else
-            {
-                Ray(20,19,2,-17,Ink,3);Box(16,0,15,5,Granite,Abyss);Bar(18,1,10,1,Chalk);
-            }
+            Denizen(depth==1 ? EnemyType.EchoWraith:EnemyType.MineWarden,pose);
             return;
         }
+        bool raised=pose==3;
         int fire=resonating?0xff6845:0x78eee3;
         for(int i=-1;i<=1;i+=2)
         {
@@ -195,7 +188,7 @@ internal sealed partial class VelisArt
         Box(6,13,27,17,0x493249,Abyss);Bar(9,16,9,11,0x874746);
         for(int i=0;i<=1;i++)
         {
-            int x=1+27*i,y=raised?7:16;
+            int x=1+27*i,y=raised?7:pose==4?22:16;
             Box(x,y,11,12,0x684056,Abyss);Bar(x+2,y+1,7,3,0xb36a44);
             Bar(x+1,y+8,9,2,fire);Bar(x+3,y+3,4,4,Abyss);
         }
@@ -209,5 +202,13 @@ internal sealed partial class VelisArt
             Bar(19-r,25+i,r*2+3,1,Abyss);Bar(20-r,25+i,r*2+1,1,fire);
         }
         Bar(20,24,1,3,Chalk);
+        for(int s=-1;s<=1;s+=2)
+        {
+            int u=20+s*8;
+            Ray(u,6,-s*3,-3,0xe69340,2);Bar(u,8,2,2,Gleam);
+            Bar(u,19,1,2,Cream);Bar(u-s,15,2,2,fire);
+            int v=raised?12:pose==4?27:21;
+            Gauntlet(s<0?1:29,v-4,0x54283a,Wood,Ochre,fire);
+        }
     }
 }

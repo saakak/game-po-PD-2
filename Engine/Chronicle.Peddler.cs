@@ -7,15 +7,16 @@ public sealed partial class Chronicle
     internal bool RoadShop=>Region==Byways.Trader.Region && HoursOpen!=0 &&
         Residents.GetValueOrDefault("wanderer") is {Activity:"walk"};
     internal bool AtPeddler=>Battle==null && (Hall?.AtCounter(this,new(X,Y))==true
+        || Road!=null && TrailStop.All.Any(stop=>stop.Kind==Wayside.Trade && stop.InRange(this))
         || RoadShop && InReachOf("wanderer",Byways.Trader.X,Byways.Trader.Y));
 
     internal bool ShopOnRoute(string name)
     {
         if(!AtPeddler)return false;
         int price=WaysideGoods.FirstOrDefault(g=>g.Name==name).Price;
-        if(price<1 || Coins<price)return false;
+        if(price<1 || Coins<price || Get(name)==int.MaxValue)return false;
         Coins-=price;
-        Add(name);
+        ReceivePurchase(name,1);
         return true;
     }
     internal int WaysideFee(Gear item)=>Outfitting.Wearable(item) && item.Slot is WeaponSlot or CoatSlot && RepairCost(item)>0

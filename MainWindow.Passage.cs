@@ -64,6 +64,8 @@ public partial class MainWindow
         if(CanProceed)Illustrated(Choice("Войти в зал   →   "+(cost>0?cost+" энергии":"бесплатно"),()=>Approach("hall.in")),HudArt.Steps);
         else Say("Нужен отдых. Уже пройденные залы сохранятся.");
         if(hall.Shop(story))Illustrated(Choice("Лавка Сайры   ·   Еда, ремонт, выкуп",()=>Approach("hall.shop")),HudArt.Coins);
+        if(hall.Dungeon is {} path && Treasury.NextLegend(story,path,hall.Next-1)?.Floor==hall.Next)
+            LegendPreview(path,true);
         Illustrated(Choice("Обратно к выходу   ←   Прогресс сохранится",()=>Approach("hall.out")),HudArt.Map);
         Back();
     }
@@ -107,6 +109,7 @@ public partial class MainWindow
                 if(story.ShopOnRoute(good.Name)){gameAudio.PlayCue("trade");WaysideShop(good.Name+"   ·   Осталось "+Chronicle.Money(story.Coins));}
             },story.Coins>=good.Price),good.Price,StockIcon(good.Name));
         }
+        ResumeLink();
         Choice("Уйти   ·   В кошельке "+cash,CloseSheet);
         Conversation(story.InPassage?"hall.shop":"wanderer","Сайра");
     }

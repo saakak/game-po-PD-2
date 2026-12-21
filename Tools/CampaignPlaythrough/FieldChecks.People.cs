@@ -59,13 +59,17 @@ internal sealed partial class FieldChecks
         }
         Test(seenMarket,"Finn passed the back houses and returned from the pier");
         Walk(100,25);
-        State.Minutes=17*60+59;
+        // Set the clock and its fractional walking minute together. The
+        // earlier hike varies with the route and the sailor's location.
+        State.Minutes=17*60+59;State.WalkRemainder=Chronicle.WalkPerMinute-1.5;
         CheckStreets(2);
         var mira=Town["grocer"];var ren=Town["courier"];
         Test(mira.Position==mira.Plan.Post && ren.Position==ren.Plan.Post && State.HoursOpen==1,"both shops staffed until closing");
         Shot("people-open");
         Walk(101,25);
-        if(State.HoursOpen!=0)Walk(102,25);
+        Test(State.HoursOpen==1 && State.Minutes==17*60+59,"still open half a step before the bell");
+        Walk(102,25);
+        Test(State.Minutes==18*60,"walking advances to closing bell");
         CheckStreets(22);
         Test(State.HoursOpen==0 && mira.Visible && ren.Visible && (ren.Position-ren.Plan.Post).Length>.2,"shopkeepers close at 18 and walk home");
         var before=mira.Position;

@@ -37,7 +37,7 @@ internal sealed partial record RoadDungeon(Landmark Door,BiomeType Biome,SealRoo
             [
                 new("Караульная",EnemyType.BoneHoplite,72,8,1,1,false,0,"Медный лом","Дождись замаха копья и отойди с красной клетки."),
                 new("Бойницы",EnemyType.ChthonicArcher,84,10,3,2,true,2,"Железо","Лучник простреливает полосу. Укройся за колонной."),
-                new("Медный рог",EnemyType.StoneColossus,139,14,2,0,false,6,"Кожа","Таран бьёт по линии. Когда у стража останется половина сил, отходи от креста.",BossType.AbyssMinotaur)
+                new("Медный рог",EnemyType.StoneColossus,139,14,2,0,false,6,"Кожа","Уйди с линии тарана. Между каменными рогами есть просвет.",BossType.AbyssMinotaur)
             ]),
         new(new("Долина",124,22,"kilnRoad","Угольные своды"),BiomeType.HallOfTartarus,SealRoom.Foundry,6,26,
             "Дорога рун · между Тарвой и рунным мостом","Раскалённый камень и огненные вспышки. Пригодится кольчуга.","claw",
@@ -45,7 +45,7 @@ internal sealed partial record RoadDungeon(Landmark Door,BiomeType Biome,SealRoo
             [
                 new("Зольная яма",EnemyType.EmberImp,104,11,2,3,true,1,"Уголь","Уходи поперёк горящей полосы. Шипы ранят и врага."),
                 new("Красный горн",EnemyType.CinderMage,119,14,3,1,false,4,"Кварц","Смотри на диагонали. У основания колонн огонь не достанет."),
-                new("Тройной след",EnemyType.LavaGolem,187,17,2,2,false,3,"Янтарь","Сначала удар накроет крест, а потом весь квадрат вокруг цели.",BossType.Cerberus)
+                new("Тройной след",EnemyType.LavaGolem,187,17,2,2,false,3,"Янтарь","Сначала крест и квадрат. Между тремя полосами огня можно пройти.",BossType.Cerberus)
             ]),
         new(new(Tideway.Isle,27,9,"tideVault","Храм отлива"),BiomeType.SunkenTemple,SealRoom.Prism,8,28,
             "Лиор · остров к востоку от мерного столба","Ядовитые укусы и каменный взгляд. Возьми оружие с руной.","coil",
@@ -53,7 +53,7 @@ internal sealed partial record RoadDungeon(Landmark Door,BiomeType Biome,SealRoo
             [
                 new("Мокрые плиты",EnemyType.GorgonSnake,114,12,1,2,true,3,"Парусная нить","Яд расходится крестом. Выбери безопасную клетку до атаки."),
                 new("Хор прилива",EnemyType.HaloArcher,139,14,3,0,false,7,"Лунная соль","Стрела прошивает весь ряд. Соседняя колонна может прикрыть отход."),
-                new("Глаз глубин",EnemyType.FallenSentinel,207,18,3,3,false,4,"Перламутр","Статуи смотрят по диагонали. После смены фазы уйди с обеих осей.",BossType.GorgonEuryale)
+                new("Глаз глубин",EnemyType.FallenSentinel,207,18,3,3,false,4,"Перламутр","Сначала диагонали. Внутри венца безопаснее, но уйди из центра.",BossType.GorgonEuryale)
             ])
     ];
     internal static RoadDungeon? Find(string? id)=>id switch

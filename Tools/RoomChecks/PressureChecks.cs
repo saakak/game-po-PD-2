@@ -49,7 +49,7 @@ internal static class PressureChecks
     private static void Command(Chronicle h,CaveEncounter f)
     {
         int n=f.State.Turn;
-        AscentPilot.Turn(h,f,c=>f.Select(c),()=>f.Ability(),()=>f.AimMastery());
+        AscentPilot.Turn(h,f,c=>f.Select(c),()=>f.Ability(),()=>f.AimMastery(),()=>f.DressWound());
         Check(f.State.Turn==n+1,h.Name+" "+f.Chamber?.Name+" stalled "+f.Feedback);
         Check(f.Remaining==f.Foes.Count(e=>e.IsAlive) && (f.State.Hp<=0 || f.Won==f.State.AllDefeated),"live slots");
         if(f.ArrivedThisTurn is {} reinforcement)
@@ -68,6 +68,7 @@ internal static class PressureChecks
         int n=h.RoomCount(site);
         int originalRep=h.Reputation;
         bool summit=site.Tower;
+        int echoCount=0;
         var start=new Point(h.X,h.Y);
         Check(new WorldNavigation().CanStand(h,start),"blocked entry "+site.Id);
         fee=h.DescentPrice(site);
@@ -116,16 +117,43 @@ internal static class PressureChecks
             bool hasPhase=false;
             int local=0,spawns=0;
             var tells=new List<int>();
+            int dodges=0,stops=0,hits=0,blocks=0,echoes=0;
             bool savedChain=false,savedHook=false;
             while(!f.Won && f.State.Hp>0 && local++<85)
             {
                 int before=f.Incoming;
+                if(f.EchoActive)
+                {
+                    echoCount++;echoes++;
+                    Check(summit && i>=25 && difficulty!=JourneyDifficulty.Easy && f.Resonating && f.WindingUp,tag+" echo timing");
+                    var open=f.Steps().Keys.Where(c=>c!=f.Player).ToArray();
+                    Check(open.Any(p=>!f.Marked(p) && (!f.State.TrapArmed || f.AllySpikeDamage==0 ||
+                        !f.RouteTo(p).Contains(CaveEncounter.Trap))),tag+" clean escape");
+                    Check(open.Any(p=>f.EchoAt(p)) && open.All(p=>f.MarkCount(p)<=1),tag+" single strike");
+                    if(echoes==1)
+                    {
+                        var warned=open.Where(f.Marked).ToArray();
+                        var echo=f.State.Echo;
+                        h=Reload(h);f=new CaveEncounter(h);
+                        Check(f.EchoActive && f.State.Echo==echo && open.Where(f.Marked).SequenceEqual(warned),tag+" saved echo");
+                    }
+                }
+                if(f.Signature!=0 && f.Marked(f.Player))
+                    Check(f.SafeStep(f.Steps()) is {} safe && !f.Marked(safe) && (!f.State.TrapArmed ||
+                        f.AllySpikeDamage==0 || !f.RouteTo(safe).Contains(CaveEncounter.Trap)),tag+" safe signature step");
                 var previous=f.State.Strike;
                 bool chain=f.State.QuickFollow,braced=f.State.HookBraced;
                 Command(h,f);turns++;
                 if(summit && i>=25)
                 {
-                    if(f.Replies.Count>0)Check(previous!=null,tag+" no silent strike");
+                    if(f.Replies.Count>0)Check(previous!=null && f.Replies.Count==1,tag+" no silent or double strike");
+                    if(previous!=null && !f.Won && f.Replies.Count==0)stops++;
+                    foreach(var response in f.Replies)switch(response.Result)
+                    {
+                        case StrikeResult.Miss:dodges++;break;
+                        case StrikeResult.Block:blocks++;break;
+                        case StrikeResult.Hit:hits++;break;
+                    }
                     if(chain)Check(!f.State.Recovering,tag+" follow-up consumes no extra turn");
                     if(f.State.QuickFollow)
                     {
@@ -172,7 +200,7 @@ internal static class PressureChecks
                 Console.WriteLine($"FAIL {tag} · hero lv{h.Level} hp{f.State.Hp}/{h.BattleHealth} dmg{h.BasicDamage} cub{h.BearHp} turn{local} foe{f.FocusLife} pos{f.Player}/{f.Enemy.Position} {f.Feedback}");return false;
             }
             minimum=Math.Min(minimum,f.State.Hp);
-            if(i>=25)Console.WriteLine($"Duel {tag} · lv{h.Level} turns{local} remaining {f.State.Hp}/{h.BattleHealth} tells {string.Join(',',tells)}");
+            if(i>=25)Console.WriteLine($"Duel {tag} · lv{h.Level} turns{local} remaining {f.State.Hp}/{h.BattleHealth} dodges {dodges} interrupts {stops} blocks {blocks} hits {hits} echo {echoes} tells {string.Join(',',tells)}");
             Check((!f.IsKeeper || hasPhase) && waiting==spawns && h.DepthOf(site)==i-1 && f.State.AllDefeated,tag+" phase + manual exit");
             var chest=f.Grid.Room.Chest!.Value;
             if(!f.CanLoot)Check(f.Select(f.ClearedRoute(chest).Last()),tag+" chest path");
@@ -203,11 +231,42 @@ internal static class PressureChecks
             Check(Byways.Open(h,channel) && new WorldNavigation().CanStand(h,new Point(channel+.5,25)),role+" bridge after win");
         }
         if(summit)Check(h.Bag.Count(g=>g.Quality==GearQuality.Legendary)==4 && merchants>=6 && rests==0,"summit loot");
+        if(summit)
+        {
+            Check((echoCount>0)==(difficulty!=JourneyDifficulty.Easy),"echo difficulty "+role);
+            Console.WriteLine($"Echo {role} {difficulty} · {echoCount}");
+        }
         Console.WriteLine($"Route {role} {difficulty} {site.Id} · {n} floors · {turns} turns · {arrivals} arrivals · {merchants} shops · minHP {minimum} · rests {rests}");
         return true;
     }
+    private static void EchoHit()
+    {
+        var site=RoadDungeon.HighTower;
+        var h=Party("Крюкарь",JourneyDifficulty.Medium,site,29);
+        h.Values["floor."+site.Id]=29;
+        var room=h.Descend(site)!.State;
+        room.Player=new GridPosition(3,6);
+        room.EnemyHp=380;
+        room.Strike=room.Player;room.StrikePattern=7;
+        room.TowerWindups=2;room.Turn=3;
+        var landing=new GridPosition(4,6);
+        var plain=new CaveEncounter(Reload(h));
+        Check(!plain.Marked(landing),"old save without echo");
+        room.Echo=new(landing,6);
+        var shown=new CaveEncounter(Reload(h));
+        Check(shown.EchoAt(landing) && shown.Marked(landing) && shown.MarkCount(shown.Player)==1,"overlap is one warning");
+        int hp=shown.State.Hp;
+        Check(shown.Select(landing) && shown.Replies.Count==1 && shown.Replies[0].At==landing &&
+            shown.Result==StrikeResult.Hit && shown.State.Hp==hp-shown.Replies[0].Lost,"echo matches hit");
+        var centre=new CaveEncounter(Reload(h));
+        Check(centre.Select(centre.Enemy.Position) && centre.Replies.Count==1 && centre.Result==StrikeResult.Hit,
+            "only one impact inside overlapping shapes");
+        room.Echo=new(new(34,2),1);
+        try{Reload(h);throw new InvalidOperationException("invalid echo accepted");}catch(InvalidDataException){}
+    }
     internal static void Run()
     {
+        EchoHit();
         int failures=0;
         foreach(var mode in Enum.GetValues<JourneyDifficulty>())
         foreach(string hero in new[]{"Мечник","Друид","Крюкарь"})

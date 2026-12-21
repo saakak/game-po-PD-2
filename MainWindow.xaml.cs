@@ -28,7 +28,7 @@ namespace LabyrinthOfAncients
         // render jobs starve walking and input when composition is suspended.
         private readonly DispatcherTimer frameFallback = new(DispatcherPriority.Render);
         private TimeSpan lastComposition=TimeSpan.MinValue;
-        private long lastPresentation;
+        private FramePacer framePacer;
 
         private GameSettings settings;
         private WindowState previousWindowState;
@@ -63,6 +63,10 @@ namespace LabyrinthOfAncients
             places.AddRange(Trail.Anchors);
             places.AddRange(RoadDungeon.KnownRoutes.Select(site=>site.Door));
             places.AddRange(Byways.Posts);
+            places.AddRange(TrailStop.All.Select(s=>s.Place));
+            places.AddRange(RoadThreat.All.Select(s=>s.Place));
+            places.AddRange(RiverHouse.All.Select(s=>s.Seat));
+            foreach(var coast in Byways.Coasts){places.Add(coast.Beacon);places.Add(coast.Cargo);}
             places.Add(Byways.Trader);
             places.AddRange(Passage.Doors);
             places.AddRange(WatchLight.All.Select(site=>site.Sign));
@@ -107,12 +111,11 @@ namespace LabyrinthOfAncients
             long now=Stopwatch.GetTimestamp();
             if(WindowState==WindowState.Minimized)
             {
+                framePacer=default;
                 previousTick=lastAnimationFrame=now;
                 return;
             }
-            double elapsed=Stopwatch.GetElapsedTime(lastPresentation,now).TotalMilliseconds;
-            if(elapsed<(fallback?24:4))return;
-            lastPresentation=now;
+            if(!framePacer.Accept(now,fallback))return;
             if(SkillPreviewOverlay.IsVisible){AdvanceExample();return;}
             if (Journey.IsVisible) { JourneyTick(); return; }
             if(currentScreen==GameScreenState.MainMenu) { UpdateTitleLights();return; }

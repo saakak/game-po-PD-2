@@ -16,7 +16,7 @@ public partial class MainWindow
         return button;
     }
 
-    private TextBlock Line(string value,double size=14,string tint="#D2E0F1",bool bold=false) => new()
+    private TextBlock Line(string value,double size=14,string tint="#FBE8CA",bool bold=false) => new()
     {
         Text=value,TextWrapping=TextWrapping.Wrap,FontSize=size,Foreground=Ink(tint),
         FontWeight=bold ? FontWeights.SemiBold:FontWeights.Normal,
@@ -46,7 +46,7 @@ public partial class MainWindow
         lines.Children.Add(Line(title,15,strong?"#A1F0DE":"#FFDD9C",true));
         if(body.Length>0)lines.Children.Add(Line(body));
         grid.Children.Add(lines);
-        return Framed(grid,strong?"#133436":"#16273C",strong?"#458C80":"#3E506B",9);
+        return Framed(grid,strong?"#214A39":"#543430",strong?"#7AB06E":"#A8714F",9);
     }
 
     private Button PriceTag(Button action,int amount,ImageSource icon,bool reward=false)
@@ -68,7 +68,7 @@ public partial class MainWindow
         label.Children.Add(Line(title,15,reward?"#ABF2D8":"#F9DB92",true));
         if(detail.Length!=0)label.Children.Add(Line(detail,14));
         row.Children.Add(label);
-        Options.Children.Add(Framed(row,reward?"#133436":"#16273C",reward?"#458C80":"#3E506B",9));
+        Options.Children.Add(Framed(row,reward?"#214A39":"#543430",reward?"#7AB06E":"#A8714F",9));
     }
 
     private void Section(string title)

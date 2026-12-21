@@ -22,7 +22,7 @@ internal static class WorldChecks
                 Require(nav.Clear(state,here,cell),$"blocked edge {here} -> {cell}");
                 here=cell;
             }
-            var reached=nav.Follow(state,start,path,500,out bool blocked);
+            var reached=nav.Follow(state,start,path,2*Highway.Length+1200,out bool blocked);
             Require(!blocked && reached==here && (interaction ? nav.CanInteract(state,reached,end) : reached==end),"arrival");
         }
 
@@ -35,10 +35,10 @@ internal static class WorldChecks
             {
                 var at=from;
                 var road=new Queue<Point>(snapshots);
-                for(int n=0;road.Count!=0 && n<12000;n++)
+                for(int n=0;road.Count!=0 && n<200000;n++)
                 {
                     var next=nav.Follow(state,at,road,step,out bool blocked);
-                    Require(!blocked && nav.CanStand(state,next) && (next-at).Length<=step+1e-6,
+                    Require(!blocked && nav.CanStand(state,next) && state.Between(at,next).Length<=step+1e-6,
                         $"free corner or speed at {next} from {from} to {target}");
                     at=next;
                 }

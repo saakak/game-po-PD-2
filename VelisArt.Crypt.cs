@@ -121,8 +121,10 @@ internal sealed partial class VelisArt
         }
         Bar(3,12,14,1,Sun);
     }
-    internal void Walker(bool raised)
+    internal void Walker(bool raised)=>Walker(raised?3:0);
+    internal void Walker(int pose)
     {
+        bool raised=pose==3;
         int[] colors=[Abyss,0x52405d,0x806480,0xaea0a4,0xe5d6b4,0xff7346,0xffed84,0x79353f,0xcd4937,0x67d3b3];
         int y=raised?0:1;
         Stamp(6,y,[
@@ -149,17 +151,47 @@ internal sealed partial class VelisArt
             "....0100000010....",
             "...01220..01220...",
             "...00000..00000..."],colors);
-        if(raised)
+        // The cracked mask stays still while the right claw rises and lunges.
+        Bar(17,12+y,1,1,Abyss);
+        Ray(10,y+3,2,2,0x52405d);Bar(12,y+5,1,2,0x806480);
+        Bar(11,14+y,5,1,Sun);
+        Ray(9,14+y,-6,pose==4?-4:-1,Abyss,3);
+        Ray(9,14+y,-6,pose==4?-4:-1,Ruby,2);
+        Bar(14,19+y,3,2,BrassDark);Bar(14,19+y,2,1,Gleam);
+        // Tarnished manacles with two broken links on the trailing arm.
+        Stamp(2,15,[
+            "...000000.",
+            "..03222340",
+            ".032111120",
+            ".023334320",
+            "..0555550.",
+            "..0212120.",
+            ".0.00000..",
+            "030.......",
+            ".030......",
+            "..0......."],[Abyss,SteelDeep,0x806480,0xaea0a4,Cream,BrassDark]);
+        int ax=raised?22:pose==4?24:21,ay=raised?8:pose==4?14:17;
+        Ray(18,15,ax-20,ay-15,Abyss,5);
+        Ray(19,16,ax-20,ay-15,SteelMid,3);
+        Stamp(ax-3,ay-2,[
+            "..00000.",
+            ".0344430",
+            "03221220",
+            "02212210",
+            "05555550",
+            ".021210.",
+            "..0000.."],[Abyss,SteelDeep,0x806480,0xaea0a4,raised?Sun:Cream,BrassDark]);
+        for(int i=0;i<3;i++)
         {
-            Ray(8,15,-5,-6,Abyss,4);Ray(9,15,-5,-6,Stone,2);
-            Box(2,6,6,6,Brick,Abyss);Bar(3,7,3,2,Sun);
-            for(int i=0;i<3;i++) Ray(2+i*2,7,-1,-4,Cream);
+            if(raised)Ray(ax-2+2*i,ay-1,1,-4,Gleam);
+            else if(pose==4)Ray(ax+2,ay-1+2*i,3,1,Gleam);
+            else Bar(ax-1+2*i,ay+3,1,2,Cream);
         }
-        else
+        if(pose is 1 or 2)
         {
-            Box(5,15,6,6,Stone,Abyss);Bar(6,16,4,1,Cream);
+            int u=pose==1?7:16;
+            Bar(u,22,6,3,Abyss);Bar(u+1,23,4,1,SteelRim);
         }
-        Box(20,15,6,6,Stone,Abyss);Bar(21,16,4,1,Cream);
     }
     internal void Guard()
     {

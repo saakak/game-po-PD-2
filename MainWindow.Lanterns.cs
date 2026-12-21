@@ -66,6 +66,8 @@ public partial class MainWindow
             {
                 if(p.Id is "board" or "guild" or "archive" or "inn" or "atelier" or "masters" or "exchange" or "tutor" or "harbour" or "mill")
                     Lamp(dc,Screen(p.X,p.Y-1.75),110+pulse,p.Id is "tutor" or "masters");
+                if(p.Id is "copper.fire" or "rune.fire" && story.Has(p.Id))
+                    Lamp(dc,Screen(p.X,p.Y-2.7),117+pulse,p.Id=="rune.fire");
                 if(p.Id is "mine" or "cave" || RoadDungeon.Find(p.Id)!=null)
                     Lamp(dc,Screen(p.X,p.Y-.7),97-pulse,true);
             }

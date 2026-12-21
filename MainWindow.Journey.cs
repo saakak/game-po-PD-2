@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using LabyrinthOfAncients.Engine;
@@ -55,10 +56,12 @@ public partial class MainWindow
     private double walkCycle;
     private const double TileSize = VelisQuarter.Tile * VelisQuarter.Scale;
     private string District => DistrictOf(story);
-    private static string DistrictOf(Chronicle story) => story.Hall is {} hall?hall.Title+"   ·   "+hall.Label(story):story.Overseas ? IslandDistrict(story) :
+    private static string DistrictOf(Chronicle story) => story.Road is {} stretch?stretch.Location(story.X):story.Hall is {} hall?hall.Title+"   ·   "+hall.Label(story):story.Overseas ? IslandDistrict(story) :
         story.Region != "Долина" ? story.Region : story.X is >=5 and <55.5 && story.Y<15.5 ?
         "Велис · Яблоневая набережная" : story.Y>=37 && story.X<55 ?
         story.X<30.5?"Велис · Медовый луг":"Велис · Сад имён" :
+        story.Y>=65 ? (story.X<100?"Залив барж":"Бухта смолокуров"):
+        story.Y>=57 && story.X is >78 and <125 ? (story.X<100?"Медный маяк":"Рунный маяк"):
         story.Y>45.5 ? (story.X<100?"Медный тракт · Соляная коса":"Дорога рун · Смоляной мыс"):
         story.X is >=86 and <116 && story.Y<=14?"Тарва · Красильный двор":
         story.X>=151 && story.Y<=14?"Ирден · Северная терраса":
@@ -69,13 +72,16 @@ public partial class MainWindow
         < 55 => "Велис · Старая площадь", < 86 => "Медный тракт", < 116 => "Тарва · Рынок",
         < 150 => "Дорога рун", _ => "Ирден · Город мастеров"
     };
+    private int sheetRevision;
     private void Sheet(string title, string body = "")
     {
+        sheetRevision++;
         EndPointer(false);
         HideConversation();
         helpOpen=false;
         atlasOpen=false;
-        FirstSteps.Visibility=Visibility.Collapsed;
+        FirstSteps.Visibility=BellInvite.Visibility=Visibility.Collapsed;
+        HideDirections();
         route.Clear();
         destination = null;
         if(activeJourney)
@@ -88,6 +94,7 @@ public partial class MainWindow
         Shade.Visibility = Visibility.Visible;
         EndBeat();
         EndDrill();
+        lessonKey=null;
         choosePiece=null;
         miniFrame=null;
         fishing=null;
@@ -109,7 +116,15 @@ public partial class MainWindow
         var button = new Button { Content = new TextBlock { Text=label, TextWrapping=TextWrapping.Wrap },
             Style=(Style)FindResource("SheetChoice"), Margin=new Thickness(0,3,7,3), Padding=new Thickness(12,9,12,9), FontSize=15,
             HorizontalContentAlignment=HorizontalAlignment.Left, IsEnabled=enabled };
-        button.Click += (_,_) => { act(); SaveJourney(); };
+        // Ignore a second routed event from a sheet that was replaced by the
+        // first press. In-place actions (rhythm, puzzles) remain repeatable.
+        int revision=sheetRevision;
+        button.Click += (_,_) =>
+        {
+            if(revision!=sheetRevision || !button.IsEnabled)return;
+            act();
+            SaveJourney();
+        };
         Options.Children.Add(button);
         return button;
     }
@@ -117,11 +132,12 @@ public partial class MainWindow
     {
         var link=Choice(activeJourney ? "Вернуться   Esc" : "Главное меню", CloseSheet);
         link.HorizontalContentAlignment=HorizontalAlignment.Center;
-        link.Background=Ink("#141F32");
-        link.Foreground=Ink("#D5E2F0");
+        link.Background=Ink("#3C2726");
+        link.Foreground=Ink("#F1D2AB");
     }
     private void CloseSheet()
     {
+        sheetRevision++;
         if (!activeJourney) { ExitJourney(); return; }
         if(coachTrip!=null)
         {
@@ -132,6 +148,7 @@ public partial class MainWindow
         HideConversation();
         EndBeat();
         EndDrill();
+        lessonKey=null;
         choosePiece=null;
         miniFrame=null;
         fishing=null;
@@ -169,8 +186,8 @@ public partial class MainWindow
         showing = demo;
         ShowJourney();
         if (demo) Sheet("Показ на защите    ·    5–10 минут",
-            "Дом → Эйра → доска → Пещера звона → гильдия. J ведёт к цели. После первого заказа нажми Esc и выбери эпизод «Три печати» для перехода к финалу. Можно продолжить обычный маршрут. Прогресс показа не сохраняется.");
-        else Sheet(resume ? "Продолжить путь" : "Выбери героя", resume?"Выбери историю.":"Выбери сложность и героя.");
+            "Без сохранения. Нажми на золотую метку. Эпизоды в меню Esc.");
+        else Sheet(resume ? "Продолжить путь" : "Выбери героя");
         int cap=40;
         JourneyDifficulty difficulty=JourneyDifficulty.Medium;
         if(!resume && !demo)
@@ -182,18 +199,24 @@ public partial class MainWindow
                 foreach(Button choice in modes.Children)
                 {
                     bool current=Equals(choice.Tag,value);
-                    choice.Background=Ink(current?"#174744":"#162338");
-                    choice.BorderBrush=Ink(current?"#76E3BE":"#485569");
+                    choice.Background=Ink(current?"#236448":"#653F34");
+                    choice.BorderBrush=Ink(current?"#AEF1A2":"#C38B61");
                     choice.BorderThickness=new Thickness(current?2:1);
-                    choice.Foreground=Ink(current?"#CFFFF1":"#FFDA9D");
+                    choice.Foreground=Ink(current?"#F2FFE3":"#FFE9BB");
+                    var label=(TextBlock)choice.Content;
+                    var title=(Run)label.Inlines.FirstInline!;
+                    title.Text=(current?"✓   ":"")+(string)label.Tag;
                 }
             }
             foreach(var (mode,name,tip) in new[]{
-                (JourneyDifficulty.Easy,"Лёгкий","До двух врагов"),
-                (JourneyDifficulty.Medium,"Средний","Обычные отряды"),
+                (JourneyDifficulty.Easy,"Лёгкий","Для знакомства · до 2 врагов"),
+                (JourneyDifficulty.Medium,"Средний","Обычные отряды и урон"),
                 (JourneyDifficulty.Hard,"Сложный","Новые залы и подмога")})
             {
-                var caption=new TextBlock{Text=name+"\n"+tip,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,LineHeight=21};
+                var caption=new TextBlock{Tag=name,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,LineHeight=21};
+                caption.Inlines.Add(new Run(name){FontWeight=FontWeights.Bold,FontSize=17});
+                caption.Inlines.Add(new LineBreak());
+                caption.Inlines.Add(new Run(tip){FontWeight=FontWeights.Normal});
                 var b=new Button{Content=caption,Margin=new Thickness(3),Tag=mode,MinHeight=65,FontSize=15,
                     Padding=new Thickness(5,6,5,6)};
                 b.Click+=(_,_)=>{Choose(mode);gameAudio.PlayCue("page",gain:.55f);};
@@ -201,15 +224,22 @@ public partial class MainWindow
             }
             Choose(difficulty);
             Options.Children.Add(modes);
-            var row=new DockPanel{Margin=new Thickness(2,0,9,10)};
-            var label=Line("Предел уровня   40",15,"#F5D095",true);
-            label.Width=176;
-            var slider=new Slider{Minimum=30,Maximum=50,Value=40,TickFrequency=1,IsSnapToTickEnabled=true,
+            var row=new DockPanel{Margin=new Thickness(2,0,9,9)};
+            var expand=new Button{Content="Предел уровня   ·   40   ›",Style=(Style)FindResource("SheetChoice"),
+                FontSize=14,Padding=new Thickness(9,4,9,5),Margin=new Thickness(0,0,12,0),MinWidth=173,
+                HorizontalAlignment=HorizontalAlignment.Left,ToolTip="Изменить предел уровня для этой кампании"};
+            var slider=new Slider{Minimum=30,Maximum=50,Value=40,TickFrequency=1,IsSnapToTickEnabled=true,Visibility=Visibility.Collapsed,
                 SmallChange=1,LargeChange=5,VerticalAlignment=VerticalAlignment.Center,
                 ToolTip="Только для новой кампании. Выбери предел от 30 до 50.",Focusable=true};
             System.Windows.Automation.AutomationProperties.SetName(slider,"Предел уровня новой кампании");
-            slider.ValueChanged+=(_,_)=>{cap=(int)slider.Value;label.Text=$"Предел уровня   {cap}";};
-            row.Children.Add(label);row.Children.Add(slider);
+            void Caption()=>expand.Content=$"Предел уровня   ·   {cap}   "+(slider.Visibility==Visibility.Visible?"‹":"›");
+            expand.Click+=(_,_)=>{
+                slider.Visibility=slider.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
+                Caption();
+                if(slider.IsVisible)slider.Focus();
+            };
+            slider.ValueChanged+=(_,_)=>{cap=(int)slider.Value;Caption();};
+            row.Children.Add(expand);row.Children.Add(slider);
             Options.Children.Add(row);
         }
         foreach (var name in careers)
@@ -217,11 +247,13 @@ public partial class MainWindow
             string path = Slot(name);
             bool exists = !demo && File.Exists(path);
             var preview=exists ? ReadStory(name) : null;
-            string label=preview!=null ? $"{name}    ·    Ур. {preview.Level}    ·    Ранг {preview.Badge}    ·    {StoryPlace(preview)}    ·    {preview.DifficultyName}" :
-                name+(exists ? "    ·    Не удалось прочитать файл" : resume ? "    ·    Пустой слот" : "");
-            var choice=Choice(label+"\n"+(resume && preview!=null ? StoryLead(preview) : Specialty(name)), () =>
+            string label=preview!=null ? resume
+                ? $"{name}   ·   Ур. {preview.Level}   ·   {preview.Badge}   ·   {StoryPlace(preview)}"
+                : $"{name}   ·   Есть сохранение, ур. {preview.Level}"
+                : name+(exists ? "   ·   Не удалось прочитать файл" : resume ? "   ·   Пустой слот" : "");
+            var choice=Choice(label, () =>
             {
-                if (demo || !exists) { Begin(new Chronicle { Name=name,Cap=cap,Difficulty=difficulty }); return; }
+                if (demo || !exists) { Begin(Chronicle.NewJourney(name,cap,difficulty,demo)); return; }
                 try
                 {
                     var existing = Chronicle.Load(path);
@@ -229,7 +261,8 @@ public partial class MainWindow
                     if (resume) Begin(existing);
                     else
                     {
-                        Sheet("Начать заново?", "Предыдущая история этого героя будет сохранена в резервной копии.");
+                        Sheet("Начать заново?", $"{name}   ·   Ур. {existing.Level}   ·   {StoryPlace(existing)}\nПеред новой игрой создадим копию сохранения.");
+                        Choice("Продолжить текущую историю",()=>Begin(existing));
                         Choice("Начать новую историю", () =>
                         {
                             try { File.Copy(path,path+"."+Guid.NewGuid()+".bak"); }
@@ -239,7 +272,7 @@ public partial class MainWindow
                                 Back();
                                 return;
                             }
-                            Begin(new Chronicle {Name=name,Cap=cap,Difficulty=difficulty});
+                            Begin(Chronicle.NewJourney(name,cap,difficulty,demo));
                         });
                         Back();
                     }
@@ -251,6 +284,15 @@ public partial class MainWindow
                 }
             },!resume || exists && preview!=null);
             int stage=resume && preview!=null ? preview.TrainingStage : 0;
+            var copy=(TextBlock)choice.Content;
+            string detail=resume && preview!=null?preview.DifficultyName+"   ·   "+StoryLead(preview):Specialty(name);
+            copy.Inlines.Clear();
+            copy.Inlines.Add(new Run(label){FontWeight=FontWeights.Bold,FontSize=resume?16:18});
+            copy.Inlines.Add(new LineBreak());
+            copy.Inlines.Add(new Run(detail){FontWeight=FontWeights.Normal});
+            copy.LineHeight=23;
+            choice.Foreground=Ink("#472632");
+            choice.Background=Ink(name switch {"Мечник"=>"#F4A163","Друид"=>"#9BC97D",_=>"#80C9B6"});
             choice.Tag=HeroBadge(name,stage,resume && preview!=null ? preview.WeaponArt : "starter");
             choice.Template=(ControlTemplate)FindResource("TravellerChoice");
         }
@@ -260,7 +302,11 @@ public partial class MainWindow
     {
         turnMotion=null;
         story=state;
+        story.ShortTrip=showing;
         ResetPromotion();
+        HideDirections();
+        suggestedStop=null;
+        chartOrigin=null;
         shownTip=null;
         latchRaisedAt=double.NegativeInfinity;
         FirstSteps.Visibility=Visibility.Collapsed;
@@ -356,6 +402,7 @@ public partial class MainWindow
         if(Shade.IsVisible)
         {
             if(fishing!=null && key is Key.Space or Key.F){PullLine();return;}
+            if(lessonKey!=null){lessonKey(key);return;}
             if(AnswerKey(key) || DrillKey(key))return;
             if(choosePiece!=null && key is >=Key.D1 and <=Key.D9)
             { choosePiece(key-Key.D1);return; }
@@ -371,10 +418,14 @@ public partial class MainWindow
             ChangeZoom(key is Key.D0 or Key.NumPad0?0:key is Key.OemPlus or Key.Add?1:-1);
             return;
         }
+        if (fight!=null && (key==Key.R || key==Key.Escape && fight.ChimeAim)){Chime_Click(this,new());return;}
+        if (fight?.ChimeAim==true && key==Key.Tab){ChimeSwitch_Click(this,new());return;}
         if (key==Key.Escape) JourneyMenu_Click(this,new());
+        if (key==Key.T){Dressing_Click(this,new());return;}
         if (key==Key.H) Guide();
         if (key==Key.I) Pack_Click(this,new());
         if (key==Key.K && fight==null) TrainingPanel();
+        if (fight==null && key==Key.R) BellInvite_Click(this,new());
         if (fight==null && key==Key.M) OpenAtlas();
         if (fight==null && key==Key.J) Journal_Click(this,new());
         if (fight==null && key==Key.L) ReadLeaves();
@@ -440,6 +491,18 @@ public partial class MainWindow
             double w=Math.Clamp(1-distance/limit,0,1);
             return (float)(w*w*(3-2*w));
         }
+        if(story.Road is {} road)
+        {
+            var stop=TrailStop.All[16*road.Index+road.Part(x)];
+            double dist=Distance(stop.Place);
+            if(stop.Kind==Wayside.Camp && !stop.Collected(story) && dist<6)
+            {
+                gameAudio.SetValley(false,night,true,"hearth",NearbyGain(dist,6),(float)((stop.Place.X-x)*.11));
+                return;
+            }
+            (bank,double pan)=road.WaterAt(x,y);
+            river=x+pan;
+        }
         if(!night && fire<7)
             gameAudio.SetValley(false,false,roadTheme,"hearth",NearbyGain(fire-1.6,5.4),(float)(fireX*.11));
         else if(bank<6)
@@ -457,14 +520,15 @@ public partial class MainWindow
         gameAudio.PlayCue("threshold");
     }
     private IEnumerable<Landmark> LocalPlaces() => places.Where(IsLocal);
-    private bool IsLocal(Landmark p) => p.Region==story.Region && Byways.Active(story,p.Id) && story.SiteVisible(p.Id) && story.ExcursionVisible(p.Id) && p.Id switch
+    private bool IsLocal(Landmark p) => p.Art=="road.fight"?RoadThreat.ById[p.Id].Visible(story) :
+        p.Art is "road" or "river" ? story.Overland : p.Region==story.Region && Byways.Active(story,p.Id) && story.SiteVisible(p.Id) && story.ExcursionVisible(p.Id) && p.Id switch
     {
         "wanderer"=>story.RoadShop,
         "hall.shop"=>story.Hall?.Shop(story)==true,
         "garden"=>story.Name=="Друид",
         "rope.west" or "rope.east"=>story.Name=="Крюкарь" && story.Has("awake") && !story.Has("rope.bridge"),
         "kilnHome"=>story.Has("home.furnace") || story.Has("home.anvil"),
-        "cache"=>!story.Has("cache"),
+        "cache" or "copper.crate" or "rune.crate"=>!story.Has(p.Id),
         "float"=>story.Has("harbour.taken") && !story.Has("lens"),
         "westLight"=>story.Has("lens") && !story.Has("beacon"),
         "drift"=>!story.Has("drift.open"),
@@ -475,12 +539,28 @@ public partial class MainWindow
         "watchman"=>!story.Ended,
         _=>true
     };
-    private double Distance(Landmark p) => (PositionOf(p)-Traveller).Length;
+    private double Distance(Landmark p) => story.Between(Traveller,PositionOf(p)).Length;
     private Landmark? Nearby()
     {
         // Check near objects first. Quest eligibility and line-of-sight checks
         // are unnecessary for distant stops; moving residents use their live feet.
         var from=Traveller;
+        if(story.Road is {} leg && destination?.OnRoad!=true)
+        {
+            // A conversation in reach takes priority over an optional
+            // encounter several tiles away.
+            if(RiverHouse.At(leg,(int)story.X) is {} house &&
+                navigation.CanInteract(story,from,PositionOf(house.Seat)))return house.Seat;
+            foreach(var camp in RoadThreat.VisibleCamps(story,leg))
+                if(!story.Closed(camp.Trip) && Distance(camp.Place)<=7)return camp.Place;
+            var stop=TrailStop.All[leg.Index*16+leg.Part(story.X)];
+            if(stop.InRange(story) && navigation.CanInteract(story,from,PositionOf(stop.Place)))return stop.Place;
+            // A horse covers the normal interaction radius in a fraction of
+            // a second. Offer to approach while the stop is in sight, but
+            // never reveal a distant cache or grant anything from the road.
+            if(!stop.Collected(story) && Distance(stop.Place)<=7 && stop.Kind!=Wayside.Cache)
+                return stop.Place;
+        }
         // A journal, map or object click names a particular destination.
         // F and its prompt must agree with that destination, even when the
         // path bisects another marker. Stopping restores free interaction.
@@ -492,7 +572,7 @@ public partial class MainWindow
         void Consider(Landmark p,bool passer)
         {
             var spot=PositionOf(p);
-            double d=(spot-from).LengthSquared;
+            double d=story.Between(from,spot).LengthSquared;
             if(d>=best || !passer && !IsLocal(p) || !navigation.CanInteract(story,from,spot))return;
             closest=p;best=d;
         }
@@ -509,7 +589,12 @@ public partial class MainWindow
     private void Interact_Click(object sender,RoutedEventArgs e)
     {
         if(fight!=null) { if(fight.CanLoot)TakeDungeonChest();else if(fight.CanExit) LeaveFight();return; }
-        if (Nearby() is Landmark p) Visit(p);
+        if (Nearby() is Landmark p)
+        {
+            if(p.OnRoad && !navigation.CanInteract(story,Traveller,PositionOf(p)))
+                Approach(p.Id);
+            else if(destination==p)ArriveAtStop(p);else Visit(p);
+        }
     }
     private void Visit(Landmark p)
     {
@@ -522,14 +607,27 @@ public partial class MainWindow
         route.Clear(); destination=null;
         if(story.InPassage){HallAction(p);return;}
         if(p==Byways.Trader){WaysideShop();return;}
+        if(TrailStop.ById.TryGetValue(p.Id,out var sight)){VisitTrail(sight);return;}
+        if(RiverHouse.ById.TryGetValue(p.Id,out var bank))
+        {
+            Sheet(p.Title,bank.Line);
+            ResumeLink();
+            Back();
+            return;
+        }
         if(Byways.Posts.Contains(p)){ReadFord(p);return;}
+        foreach(var coast in Byways.Coasts)
+        {
+            if(p==coast.Beacon){ReadSignal(coast);return;}
+            if(p==coast.Cargo){InspectCargo(coast);return;}
+        }
         Sheet(p.Id=="door" && story.Has("door")?"Восточная застава":p.Title);
         if(p.Id!="masters" && story.DutyLine(p.Id) is {} line)Say(line);
         LetterAt(p.Id);
         if(RoadDungeon.Find(p.Id) is {} site){AtDungeon(site);return;}
         if(WatchLight.Find(p.Id) is {} light){AtLight(light);return;}
         if(Routine.Passers.Contains(p)){HearNeighbour(p.Id);return;}
-        if(Excursion.Places.Contains(p)){ExcursionCard(p);return;}
+        if(p.Art=="road.fight" || Excursion.Places.Contains(p)){ExcursionCard(p);return;}
         if(Notice.Places.Contains(p)){NoticePlace(p.Id);return;}
         if(Trail.Shrubs.Contains(p) || Trail.Anchors.Contains(p)) { AtWayside(p);return; }
         if(Tideway.Sights.Contains(p)) { Seaside(p.Id);return; }
@@ -554,6 +652,8 @@ public partial class MainWindow
             case "board":
                 WatchCard();
                 if(story.Has("watch.paid")) BladeCard();
+                if(story.Has("watch.badge") && !story.Has("watch.paid"))Choice("Отнести жетон Вельту",()=>Approach("guild"));
+                else if(story.Has("watch.taken") && !story.Has("watch.paid"))Choice("Продолжить поиски",()=>Approach(NextOnFoot("cave")));
                 TownBoard("board");
                 break;
             case "lake": LakeJetty();return;
@@ -615,11 +715,22 @@ public partial class MainWindow
     private void Walk(int x,int y,Landmark? target) =>
         WalkTo(target==null ? new Point(x,y) : PositionOf(target),target);
 
+    // Free ground clicks keep guiding the quest. A trip explicitly selected
+    // on the map or at a sign owns the compass only while its queue runs.
+    private (Queue<Point> Route,Landmark Pin)? markedWalk;
+    private Landmark? ActivePin=>route.Count>0 && markedWalk is {} trip && trip.Route==route ? trip.Pin : null;
+    private void WalkToPin(int x,int y,string caption)
+    {
+        CloseSheet();
+        Walk(x,y,null);
+        if(route.Count!=0)markedWalk=(route,new(story.Region,x,y,"map.walk",caption));
+    }
+
     private void WalkTo(Point goal,Landmark? target)
     {
         route.Clear();destination=null;
         int x=WorldNavigation.Cell(goal.X), y=WorldNavigation.Cell(goal.Y);
-        if(story.Region=="Долина" && goal.X>=150 && story.Rank<2)
+        if(story.Region=="Долина" && Highway.IsIrden(goal.X) && story.Rank<2)
         {
             Tell("До Ирдена нужен ранг D. Сдай два заказа Велиса и подтверди заслуги у Вельта.");
             return;
@@ -629,14 +740,17 @@ public partial class MainWindow
         {
             route=path;
             destination=target;
+            if(target!=null && !target.OnRoad && story.Overland &&
+                (story.Road!=null || Highway.Side(story.X)!=Highway.Side(target.X)))story.RoadDestination=target.Id;
             return;
         }
         Tell(story.Overseas ? land.Tile(story.Region,x,y)=='+' && !story.Has("causeway")
             ? "Отмель под водой. Помоги Ильте восстановить карту приливов." : "Здесь нет прохода. Ищи мост."
             : story.InChambers ? (SealMap.Locked(story,x,y) ? SealMap.Obstacle(story) : "Здесь нет прохода.") :
-            Byways.Channel(x)>0 ? "Переправа выше и ниже по реке. Указатель рядом с мостом." :
+            Byways.Channel(x) is >0 and var c ? (Byways.Footpaths(story,c) ?
+                "Перейди реку по мосткам севернее или южнее." : "Иди на юг вдоль реки до маяка. Там есть мост.") :
             !story.Has("door") && x>56 ? "Подними засов у заставы (56, 25)." :
-            x>=150 && story.Rank<2 ? "Ирден • нужен ранг D за два заказа. Обратись к Вельту в гильдии Велиса." : "Проход закрыт.");
+            Highway.IsIrden(x) && story.Rank<2 ? "Ирден • нужен ранг D за два заказа. Обратись к Вельту в гильдии Велиса." : "Проход закрыт.");
     }
     private static double QuarterViewY(double x,double y,double height)
     {
@@ -649,7 +763,7 @@ public partial class MainWindow
         return height/2+Math.Max(rise*Math.Clamp((13-Math.Abs(y-25))/5,0,1),Math.Min(117,height*.18)*approach);
     }
     private double ViewCentreY => story.Region=="Долина" ? QuarterViewY(camera.X,camera.Y,Viewport.ActualHeight) : Viewport.ActualHeight/2;
-    private Point Screen(double x,double y) => new(Viewport.ActualWidth/2+(x-camera.X)*TileSize,ViewCentreY+(y-camera.Y)*TileSize);
+    private Point Screen(double x,double y) => new(Viewport.ActualWidth/2+(story.GroundX(x)-story.GroundX(camera.X))*TileSize,ViewCentreY+(y-camera.Y)*TileSize);
     private void FieldClick(object sender,MouseButtonEventArgs e)
     {
         if(Shade.IsVisible || !activeJourney)return;
@@ -668,6 +782,14 @@ public partial class MainWindow
                 double half=light.Width==1?43:78;
                 return new Rect(at.X-half,at.Y-177,half*2,167).Contains(pos);
             }
+            if(p.Art=="road.fight")return new Rect(at.X-77,at.Y-166,154,166).Contains(pos);
+            if(p.Art=="road")
+            {
+                double tall=TrailStop.ById[p.Id].Kind==Wayside.Mill?287:166;
+                return new Rect(at.X-55,at.Y-tall,110,tall+20).Contains(pos);
+            }
+            if(p.Id is "copper.fire" or "rune.fire")return new Rect(at.X-43,at.Y-177,86,180).Contains(pos);
+            if(p.Id is "copper.crate" or "rune.crate")return new Rect(at.X-43,at.Y-100,86,110).Contains(pos);
             if(p.Id==RoadDungeon.Spire)return new Rect(at.X-76,at.Y-201,152,225).Contains(pos);
             if(RoadDungeon.Find(p.Id)!=null)return new Rect(at.X-76,at.Y-112,152,138).Contains(pos);
             if(p.Id is "hall.in" or "hall.out")return PassageOpening(at).Contains(pos);
@@ -678,6 +800,7 @@ public partial class MainWindow
             if(p.Id=="seaway")return new Rect(at.X-53,at.Y-40,106,82).Contains(pos);
             if(p.Id=="float")return new Rect(at.X-76,at.Y-140,152,154).Contains(pos);
             if(p.Id is "fireglass" or "tideMark" or "westLight" or "bunk" or "shells") return new Rect(at.X-42,at.Y-132,84,150).Contains(pos);
+            if(p.Id is "harp" or "winch")return new Rect(at.X-58,at.Y-106,116,124).Contains(pos);
             if(story.InChambers || p.Id=="stair") return new Rect(at.X-42,at.Y-93,84,119).Contains(pos);
             if(p.Id=="street") return new Rect(at.X-72,at.Y-8,144,92).Contains(pos);
             if(p.Id is "courier" or "grocer") return new Rect(at.X-70,at.Y-140,140,159).Contains(pos);
@@ -706,7 +829,7 @@ public partial class MainWindow
         long stamp=System.Diagnostics.Stopwatch.GetTimestamp();
         double dt=Math.Clamp(System.Diagnostics.Stopwatch.GetElapsedTime(previousTick,stamp).TotalSeconds,0,.06);
         previousTick=stamp;
-        if(Shade.IsVisible) { UpdateBeat();drillFrame?.Invoke();miniFrame?.Invoke(dt);RefreshFishing();UpdateCoach();return; }
+        if(Shade.IsVisible) { UpdateBeat();drillFrame?.Invoke(dt);miniFrame?.Invoke(dt);RefreshFishing();UpdateCoach();return; }
         if(!activeJourney || Viewport.ActualWidth<=0) return;
         long now=Environment.TickCount64;
         if(!showing && now-savedAt>(pendingSave?1200:12000)) SaveJourney();
@@ -747,7 +870,17 @@ public partial class MainWindow
         var near=Nearby();
         RefreshWorldReadout();
         QuarterHud(true,near);
+        RefreshDirections(near);
         UseButton.IsEnabled=near!=null;
-        StatusLine.Text=pendingSave ? "Файл сохранения занят. Повторяем запись…" : now<noticeUntil ? notice : currentGoal;
+        // A receipt or a discovery should never replace the next action.
+        StatusLine.Text=currentGoal;
+        if(pendingSave || now<noticeUntil)
+        {
+            TrailMessage.Text=pendingSave ? "Файл сохранения занят. Повторяем запись…" : notice;
+            TrailNotice.VerticalAlignment=Waymark.IsVisible && Canvas.GetTop(Waymark)<112
+                ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+            TrailNotice.Visibility=Visibility.Visible;
+        }
+        else TrailNotice.Visibility=Visibility.Collapsed;
     }
 }

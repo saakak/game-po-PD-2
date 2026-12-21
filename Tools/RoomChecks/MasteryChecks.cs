@@ -100,7 +100,11 @@ internal static class MasteryChecks
         var hurt=Arena("Друид",new(1,6),new(6,6),1,new(2,6));
         hurt.Bear!.CurrentHp=10;
         hurt.State.Cub=null;
-        hurt.AimMastery();Check(hurt.Preview==null,"absent bear");
+        hurt.AimMastery();Check(hurt.Preview==null && !hurt.Aiming,"absent bear");
+        hurt.Bear.CurrentHp=0;
+        hurt.AimMastery();
+        Check(hurt.BearDown && !hurt.Aiming && hurt.Skill.Contains("ранен") && !hurt.Ability() &&
+            hurt.State.Turn==0,"wounded pet cannot be called");
 
         var veteran=Hero("Мечник",30);
         foreach(string id in new[]{"Первый шаг","Закалка","Чутьё","Таран щитом"})

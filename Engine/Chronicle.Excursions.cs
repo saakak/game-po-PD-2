@@ -3,7 +3,7 @@ using LabyrinthOfAncients.Models;
 namespace LabyrinthOfAncients.Engine;
 
 // Values are part of the v1 save schema. A missing value denotes the main story.
-public enum EncounterId { None=0,Hound=1,Lookout=2,Festival=3,Postern=4,Challenge=5 }
+public enum EncounterId { None=0,Hound=1,Lookout=2,Festival=3,Postern=4,Challenge=5,Cartguard=6,Windwatch=7,CopperThieves=8,RuneThieves=9 }
 internal sealed record Excursion(EncounterId Id,string Name,string Foe,EnemyType Kind,string Advice,int Level,
     int Cost,int Health,int Attack,int Range,int Layout,bool Flip,int Purse,int Xp,string Spoils)
 {
@@ -17,7 +17,15 @@ internal sealed record Excursion(EncounterId Id,string Name,string Foe,EnemyType
         new(EncounterId.Postern,"Затерянная почта","Собиратель писем",EnemyType.OssuaryCaller,
             "Знаки печатей расходятся крестом. После половины здоровья сторожа берегись всех соседних клеток. Надень кольчугу. С собой нужен свет.",6,25,176,15,3,3,false,65,112,"Парусная нить"),
         new(EncounterId.Challenge,"Зал испытаний","Айра, эхо рун",EnemyType.DuskSeraph,
-            "Айра предугадывает повтор. Следующий выстрел впятеро слабее, второй блок подряд не даёт контрудара. Смени приём или шагни. Возьми броню и оружие с руной. Айра растёт вместе с твоим уровнем.",12,24,205,18,3,2,false,44,130,"Кварц")
+            "Айра предугадывает повтор. Следующий выстрел впятеро слабее, второй блок подряд не даёт контрудара. Смени приём или шагни. Возьми броню и оружие с руной. Айра растёт вместе с твоим уровнем.",12,24,205,18,3,2,false,44,130,"Кварц"),
+        new(EncounterId.Cartguard,"Разбитый обоз","Рыцарь без герба",EnemyType.CursedKnight,
+            "Двое у повозки. Отведи рыцаря от стрелка, камни прикроют от стрел.",4,10,84,10,1,1,false,17,50,"Железо"),
+        new(EncounterId.Windwatch,"Караул ветров","Эхо дозорного",EnemyType.EchoWraith,
+            "Латник прикрывает духа. Уйди с линии выстрела и обойди его за камнями.",7,14,109,13,3,2,true,23,70,"Кварц"),
+        new(EncounterId.CopperThieves,"Разбойники у костра","Вожак в красном",EnemyType.Highwayman,
+            "Вожак с саблей идёт первым. За ним стрелок. Прячься за валунами или обойди стоянку.",4,11,81,12,1,1,true,19,57,"Кожа"),
+        new(EncounterId.RuneThieves,"Засада на тракте","Серая Тетива",EnemyType.Poacher,
+            "Сначала сбей прицел лучнице. Её напарник у моста опасен вблизи. Можно пройти мимо.",7,15,94,14,5,2,false,24,76,"Железо")
     ];
     internal static readonly Landmark[] Places=[
         new("Долина",77,34,"hunting","Южный привал · Гончая"),
@@ -30,12 +38,15 @@ internal sealed record Excursion(EncounterId Id,string Name,string Foe,EnemyType
     internal static EncounterId ForSite(string id) => id switch
     {
         "hunting"=>EncounterId.Hound, "lookout"=>EncounterId.Lookout, "festival"=>EncounterId.Festival,
-        "mailNorth" or "mailSouth"=>EncounterId.Postern, "challenge"=>EncounterId.Challenge,_=>EncounterId.None
+        "mailNorth" or "mailSouth"=>EncounterId.Postern, "challenge"=>EncounterId.Challenge,
+        _ when id.StartsWith("trail.",StringComparison.Ordinal) && RoadThreat.ById.TryGetValue(id,out var camp)=>camp.Event,
+        _=>EncounterId.None
     };
     internal static Excursion ById(EncounterId id)=>Events.Single(e=>e.Id==id);
-    internal bool IsOutdoor=>Id is EncounterId.Hound or EncounterId.Lookout or EncounterId.Festival;
+    internal bool OnHighway=>Id is EncounterId.Cartguard or EncounterId.Windwatch or EncounterId.CopperThieves or EncounterId.RuneThieves;
+    internal bool IsOutdoor=>OnHighway || Id is EncounterId.Hound or EncounterId.Lookout or EncounterId.Festival;
     internal bool Boss=>Id is EncounterId.Challenge or EncounterId.Postern;
-    internal bool Repeatable=>Id!=EncounterId.Postern;
+    internal bool Repeatable=>!OnHighway && Id!=EncounterId.Postern;
     internal static bool IsClearing(int x,int y)=>x is >=76 and <=78 && y is >=33 and <=36 ||
         x is >=82 and <=84 && y is 14 or 15 or 35 or 36 || x is >=141 and <=143 && y is >=13 and <=15;
     internal EnemyBase CreateEnemy(int level)
@@ -66,6 +77,7 @@ public sealed partial class Chronicle
     {
         if(Battle!=null)return "Сначала закончи предыдущий бой.";
         if(!Has("awake"))return "Пройди испытание Эйры у колодца Велиса.";
+        if(e.OnHighway && Closed(e))return "Стоянка в безопасности. Награда уже получена.";
         if(Closed(e))return e.Repeatable?"Победа сегодня уже засчитана. Следующая встреча завтра.":"Подземелье пройдено. Южный ход открыт.";
         if(e.Id==EncounterId.Festival && Hour is <8 or >=18)return "Сегодняшняя смена закрыта. Турнир проходит ежедневно с 08:00 до 18:00.";
         if(e.Id==EncounterId.Postern && Job("search")?.Wins is not >0)return "Тесса знает, где спрятан фонарь. Выполни её поручение в Тарве.";
@@ -74,7 +86,9 @@ public sealed partial class Chronicle
         if(e.Cost>0 && (Has("spent") || Energy<EntryPrice(e)))return "Перед вылазкой нужен сон. Рядом есть постоялый двор, дома можно поспать бесплатно.";
         return null;
     }
-    private bool NearEvent(Excursion e)=>Excursion.Places.Any(p=>Excursion.ForSite(p.Id)==e.Id && ExcursionVisible(p.Id) && Trail.Nearby(this,p));
+    private bool NearEvent(Excursion e)=>e.OnHighway ?
+        Road is {} road && RoadThreat.VisibleCamps(this,road).Any(camp=>camp.Event==e.Id && camp.Nearby(this)) :
+        Excursion.Places.Any(p=>Excursion.ForSite(p.Id)==e.Id && ExcursionVisible(p.Id) && Trail.Nearby(this,p));
     internal CaveEncounter? BeginExcursion(Excursion e)
     {
         if(!Excursion.Events.Contains(e) || !NearEvent(e) || Refusal(e)!=null)return null;

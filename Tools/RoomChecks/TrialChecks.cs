@@ -67,7 +67,10 @@ internal static class TrialChecks
             f=new CaveEncounter(h);
             Check(!f.Resonating && f.WindupName==labels[first],f.RoomName+" до удара");
             Check(f.Select(f.Enemy.Position) && f.Result==StrikeResult.Hit && s.EnemyHp==half &&
-                f.Resonating==keeper && f.WindupName==labels[second],f.RoomName+" на половине");
+                f.Resonating==keeper,f.RoomName+" на половине");
+            if(CaveEncounter.Shoots(f.Leader))
+                Check(f.WindupName==null && f.Ability() && s.EnemyHp==half,f.RoomName+" перезарядка");
+            Check(f.WindupName==labels[second],f.RoomName+" следующий замах");
         }
         Cross(new CaveEncounter(Hero("Мечник"),3),2,3,true);
         Cross(new CaveEncounter(Hero("Мечник"),trip:EncounterId.Postern),3,5,true);

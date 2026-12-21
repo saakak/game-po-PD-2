@@ -36,7 +36,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="border" Property="BorderBrush" Value="#7BF2DD"/></Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#285062"/>
+                                <Setter TargetName="border" Property="Background" Value="#78503A"/>
                                 <Setter TargetName="border" Property="BorderBrush" Value="#E4BE7B"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -152,7 +152,7 @@
             <Border x:Name="Frame" CornerRadius="5" Background="{TemplateBinding Background}"
                 Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
                 <DockPanel>
-                    <Border Background="#88101A30" VerticalAlignment="Center" CornerRadius="4"
+                    <Border Background="#8629181D" VerticalAlignment="Center" CornerRadius="4"
                             Margin="0,0,9,0" Padding="5,1" MinWidth="25">
                         <TextBlock Text="{Binding CommandParameter,RelativeSource={RelativeSource TemplatedParent}}"
                               Foreground="#FFE2A3" FontWeight="SemiBold" HorizontalAlignment="Center" FontSize="14"/>
@@ -164,19 +164,36 @@
             <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter TargetName="Frame" Property="BorderBrush" Value="#FFD27A"/>
-                    <Setter TargetName="Frame" Property="Background" Value="#315363"/>
+                    <Setter TargetName="Frame" Property="Background" Value="#91512E"/>
                 </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
                     <Setter TargetName="Frame" Property="BorderBrush" Value="#73E8C8"/>
                 </Trigger>
-                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="#18253C"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Background" Value="#422427"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".6"/></Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
+        <Style x:Key="LessonTarget" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="target" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="target" Property="BorderBrush" Value="#FDF2BA"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="target" Property="BorderBrush" Value="#FFF3AD"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="target" Property="Background" Value="#3AFFFFFF"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="SheetChoice" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#203348"/>
+            <Setter Property="Background" Value="#654039"/>
             <Setter Property="Foreground" Value="#FFF3D6"/>
-            <Setter Property="BorderBrush" Value="#475B72"/>
+            <Setter Property="BorderBrush" Value="#BC8257"/>
         </Style>
         <Style x:Key="HudCommand" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Background" Value="#16273B"/>
@@ -209,13 +226,87 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Compact travel controls keep their complete name for keyboard and screen readers. -->
+        <Style x:Key="HudIsland" TargetType="Border">
+            <Setter Property="Background" Value="#F2362427"/>
+            <Setter Property="BorderBrush" Value="#F1BD7C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+        <Style x:Key="TravelTab" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="40"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Margin" Value="1,0"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="150"/>
+            <Setter Property="ToolTipService.Placement" Value="Bottom"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Content,RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Tab" CornerRadius="4" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                            <Image Source="{TemplateBinding Tag}" Width="29" Height="29" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#936039"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tab" Property="BorderBrush" Value="#FFEF85"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tab" Property="Background" Value="#29684F"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tab" Property="Opacity" Value=".55"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="HudBadge" TargetType="Border">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="0,-4,-1,0"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Background" Value="#FFCF59"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Padding" Value="3,0"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+        </Style>
+        <Style x:Key="TrailAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="#206445"/>
+            <Setter Property="Foreground" Value="#FFFFDE"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="9,4,12,4"/>
+            <Setter Property="Margin" Value="5,0,0,0"/>
+            <Setter Property="MinHeight" Value="39"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Keycap" Style="{StaticResource HudIsland}" BorderBrush="#F6CA7E" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Image x:Name="ActionArt" Source="{TemplateBinding Tag}" Margin="0,0,7,0" Width="24" Height="24" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="ActionArt" Property="Visibility" Value="Collapsed"/></Trigger>
+                            <Trigger Property="Content" Value="Отступить">
+                                <Setter TargetName="Keycap" Property="Background" Value="#4C3330"/>
+                                <Setter TargetName="Keycap" Property="BorderBrush" Value="#BB8C65"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Keycap" Property="BorderBrush" Value="#FFFFFF"/><Setter TargetName="Keycap" Property="Background" Value="#337C5D"/></Trigger>
+                            <Trigger Property="Content" Value="Остановиться"><Setter TargetName="Keycap" Property="Background" Value="#933F32"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Keycap" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Keycap" Property="Opacity" Value=".8"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Keycap" Property="Opacity" Value=".65"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="HudMeter" TargetType="ProgressBar">
             <Setter Property="Height" Value="18"/>
-            <Setter Property="Background" Value="#0D101C"/>
+            <Setter Property="Background" Value="#492732"/>
             <Setter Property="Foreground" Value="#168579"/>
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
-                    <Border Background="{TemplateBinding Background}" BorderBrush="#5E5774" BorderThickness="1" CornerRadius="2" SnapsToDevicePixels="True">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="#704338" BorderThickness="1" CornerRadius="2" SnapsToDevicePixels="True">
                         <Grid x:Name="PART_Track">
                             <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left">
                                 <Border BorderBrush="#5CFFF2C6" BorderThickness="0,2,0,0"/>
@@ -225,6 +316,46 @@
                 </ControlTemplate>
             </Setter.Value></Setter>
         </Style>
+        <ControlTemplate x:Key="DisciplineRow" TargetType="Button">
+            <Border x:Name="Row" Background="#52322A" BorderBrush="#98613F" BorderThickness="1" CornerRadius="5"
+                    Padding="11,7" MinHeight="72" DataContext="{TemplateBinding Tag}">
+                <Grid VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="48"/><ColumnDefinition/><ColumnDefinition Width="125"/>
+                    </Grid.ColumnDefinitions>
+                    <Image Width="35" Height="35" HorizontalAlignment="Left" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                    <StackPanel Grid.Column="1" Margin="0,0,15,0" VerticalAlignment="Center">
+                        <DockPanel>
+                            <ItemsControl ItemsSource="{Binding Ticks}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate><Border Width="15" Height="6" CornerRadius="1" Margin="2,0,0,0" Background="{Binding}"/></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding Heading}" Foreground="#FFE3A0" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Benefit}" TextWrapping="Wrap" Foreground="#FFF1D6" FontSize="14" LineHeight="18" Margin="0,3,0,0"/>
+                    </StackPanel>
+                    <Border x:Name="Cost" Grid.Column="2" Background="#246448" BorderBrush="#78BB83" BorderThickness="1" Padding="5,4" CornerRadius="4" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Action}" FontSize="14" FontWeight="SemiBold" TextAlignment="Center" Foreground="#FFF4CC" TextWrapping="Wrap"/>
+                    </Border>
+                </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Row" Property="Background" Value="#69402E"/>
+                    <Setter TargetName="Row" Property="BorderBrush" Value="#FFC369"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="#FFF4CC"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Cost" Property="Background" Value="#183B31"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter TargetName="Row" Property="Background" Value="#3D2726"/>
+                    <Setter TargetName="Row" Property="BorderBrush" Value="#714939"/>
+                    <Setter TargetName="Cost" Property="Background" Value="#53372F"/>
+                    <Setter TargetName="Cost" Property="BorderBrush" Value="#946747"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
         <ControlTemplate x:Key="IllustratedChoice" TargetType="Button">
             <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                     CornerRadius="5" BorderThickness="1" Padding="9,5,13,5">
@@ -236,23 +367,27 @@
                 </DockPanel>
             </Border>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#285062"/><Setter TargetName="Frame" Property="BorderBrush" Value="#E9C07C"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#79513C"/><Setter TargetName="Frame" Property="BorderBrush" Value="#FFD983"/></Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#82FFE1"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".62"/></Trigger>
                 <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".8"/></Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
         <ControlTemplate x:Key="TravellerChoice" TargetType="Button">
-            <Border x:Name="Frame" Background="#203348" BorderBrush="#54667B" BorderThickness="1" CornerRadius="4" Padding="12,10">
+            <ui:TrailPanel x:Name="Frame" Padding="8,7,17,9">
                 <DockPanel>
-                    <Image Width="80" Height="62.5" Stretch="Fill" Source="{TemplateBinding Tag}" RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,14,0"/>
+                    <ui:TrailPanel Finish="Portrait" Background="{TemplateBinding Background}" Margin="0,0,14,0">
+                        <Image Width="80" Height="62.5" Stretch="Fill" Source="{TemplateBinding Tag}" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                    </ui:TrailPanel>
+                    <Path Data="M0,0 L5,0 13,8 5,16 0,16 8,8Z" Fill="#904A29" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="9,0,0,0"/>
                     <ContentPresenter VerticalAlignment="Center"/>
                 </DockPanel>
-            </Border>
+            </ui:TrailPanel>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#254860"/><Setter TargetName="Frame" Property="BorderBrush" Value="#E9C07C"/></Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#FFE3A0"/></Trigger>
-                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".53"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Finish" Value="Honey"/></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#FFF092"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".78"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".58"/></Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
         <Style x:Key="GoldButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -1043,115 +1178,214 @@
                 </StackPanel>
             </Border>
         </Grid>
-        <Grid x:Name="Journey" Panel.ZIndex="90" Background="#111A19" Visibility="Collapsed">
-            <Grid.RowDefinitions><RowDefinition Height="68"/><RowDefinition/><RowDefinition Height="Auto" MinHeight="52"/></Grid.RowDefinitions>
-            <Border Background="{StaticResource HudBand}" BorderThickness="0,0,0,2" BorderBrush="#947555" Padding="12,0">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.24*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <DockPanel Margin="0,0,6,0" VerticalAlignment="Center">
-                        <Image x:Name="JourneyPortrait" Height="50" Width="62" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-                        <StackPanel x:Name="CompanionChip" DockPanel.Dock="Right" Margin="9,0,0,0" Width="88" Visibility="Collapsed">
-                            <TextBlock Text="Морош" FontSize="13" Foreground="#FBCE83" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                            <Grid Margin="0,5,0,0">
-                                <ProgressBar Style="{StaticResource HudMeter}" x:Name="CompanionMeter" Foreground="#916029"/>
-                                <TextBlock x:Name="CompanionReadout" VerticalAlignment="Center" TextAlignment="Center" FontWeight="Bold" FontSize="12" Foreground="White"/>
-                            </Grid>
-                        </StackPanel>
-                        <StackPanel VerticalAlignment="Center">
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
-                                <TextBlock x:Name="JourneyName" Foreground="#FFEAC5" FontSize="15" FontWeight="Bold"/>
-                            </Viewbox>
-                            <DockPanel Margin="0,3,0,0">
-                                <Image x:Name="MeterIcon" Width="19" Height="20" Margin="0,0,5,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <Grid x:Name="Journey" Panel.ZIndex="90" Background="#0F0C17" Visibility="Collapsed" UseLayoutRounding="True">
+            <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Grid x:Name="HudHeader" Margin="12,9,12,4" VerticalAlignment="Top">
+                <Border x:Name="HeroIsland" Style="{StaticResource HudIsland}" HorizontalAlignment="Left" Padding="4,2,10,3">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="HeroCardButton" Click="Pack_Click" ToolTip="Карточка героя  ·  I" AutomationProperties.Name="Карточка героя" ToolTipService.InitialShowDelay="150"
+                                Padding="0" BorderThickness="0" Background="Transparent" Margin="0,0,6,0">
+                            <Image x:Name="JourneyPortrait" Height="42" Width="51" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        </Button>
+                        <StackPanel Width="141" VerticalAlignment="Center">
+                            <TextBlock x:Name="JourneyName" Foreground="#FFF1C8" FontSize="14" FontWeight="SemiBold"/>
+                            <DockPanel Margin="0,1,0,0">
+                                <Image x:Name="MeterIcon" Width="16" Height="16" Margin="0,0,4,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                                 <Grid>
-                                    <ProgressBar Style="{StaticResource HudMeter}" x:Name="TravellerMeter"/>
+                                    <ProgressBar Style="{StaticResource HudMeter}" x:Name="TravellerMeter" Height="16"/>
                                     <TextBlock x:Name="TravellerReadout" TextAlignment="Center" VerticalAlignment="Center" FontSize="12" FontWeight="Bold" Foreground="White"/>
                                 </Grid>
                             </DockPanel>
-                            <ProgressBar x:Name="JourneyExperience" Height="6" Margin="24,3,0,0"
+                            <ProgressBar x:Name="JourneyExperience" Height="4" Margin="20,2,0,0"
                                          Style="{StaticResource HudMeter}" Maximum="80" Foreground="#E8B359"/>
                         </StackPanel>
-                    </DockPanel>
-                    <ui:HudPlate Grid.Column="1" Height="63" Margin="4,0,8,0" MaxWidth="530" RenderOptions.BitmapScalingMode="HighQuality">
-                        <StackPanel VerticalAlignment="Center" Margin="46,0">
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center">
-                                <TextBlock x:Name="LocationTitle" FontSize="16" FontWeight="Bold" Foreground="#FFE09D"/>
-                            </Viewbox>
-                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
-                                    <Image x:Name="JourneyClock" Width="16" Height="16" Margin="0,0,5,0" Source="{x:Static ui:HudArt.Clock}"/>
-                                    <TextBlock x:Name="TimeText" FontSize="13" Foreground="#A1F0E3" VerticalAlignment="Center"/>
-                                    <ui:CurrencyStrip x:Name="JourneyPurse" Margin="14,0,0,0"/>
-                                </StackPanel>
-                            </Viewbox>
+                        <StackPanel x:Name="CompanionChip" Margin="9,0,0,0" Width="84" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock Text="Морош" FontSize="13" Foreground="#FFDC97" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <Grid Margin="0,2,0,0">
+                                <ProgressBar Style="{StaticResource HudMeter}" x:Name="CompanionMeter" Height="16" Foreground="#916029"/>
+                                <TextBlock x:Name="CompanionReadout" VerticalAlignment="Center" TextAlignment="Center" FontWeight="Bold" FontSize="12" Foreground="White"/>
+                            </Grid>
                         </StackPanel>
-                    </ui:HudPlate>
-                    <Viewbox Grid.Column="2" MaxWidth="420" StretchDirection="DownOnly" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="JourneyPack" Content="Инвентарь  I" Tag="{x:Static ui:HudArt.Bag}" Style="{StaticResource HudCommand}" Click="Pack_Click" ToolTip="Карточка героя и снаряжение  ·  I"/>
-                        <Button x:Name="JourneyMap" Content="Карта  M" Tag="{x:Static ui:HudArt.Map}" Style="{StaticResource HudCommand}" Click="Map_Click" ToolTip="Личная карта и путь за море  ·  M"/>
-                        <Button x:Name="JourneyJournal" Content="Журнал  J" Tag="{x:Static ui:HudArt.Book}" Style="{StaticResource HudCommand}" Click="Journal_Click" ToolTip="Заказы и маршруты  ·  J"/>
-                        <Button Content="Меню" Tag="{x:Static ui:HudArt.Settings}" Style="{StaticResource HudCommand}" Click="JourneyMenu_Click" ToolTip="Меню путешествия  ·  Esc"/>
                     </StackPanel>
-                    </Viewbox>
-                </Grid>
-            </Border>
-            <Grid x:Name="WorldFrame" Grid.Row="1" ClipToBounds="True" PreviewMouseWheel="WorldWheel" SizeChanged="FrameSizeChanged">
+                </Border>
+                <Border x:Name="PlaceIsland" Style="{StaticResource HudIsland}" HorizontalAlignment="Center" Padding="13,3,13,5" MaxWidth="440">
+                    <StackPanel>
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center">
+                            <TextBlock x:Name="LocationTitle" FontSize="15" FontWeight="SemiBold" Foreground="#FFF1C9"/>
+                        </Viewbox>
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,1,0,0">
+                                <Image x:Name="JourneyClock" Width="15" Height="15" Margin="0,0,4,0" Source="{x:Static ui:HudArt.Clock}"/>
+                                <TextBlock x:Name="TimeText" FontSize="13" Foreground="#FFDD99" VerticalAlignment="Center"/>
+                                <Border BorderBrush="#897158" BorderThickness="1,0,0,0" Margin="10,0,0,0" Padding="9,0,0,0" Visibility="{Binding Visibility,ElementName=JourneyPurse}"><ui:CurrencyStrip x:Name="JourneyPurse"/></Border>
+                            </StackPanel>
+                        </Viewbox>
+                    </StackPanel>
+                </Border>
+                <Border x:Name="CommandIsland" Style="{StaticResource HudIsland}" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="2">
+                    <StackPanel Orientation="Horizontal">
+                        <Grid>
+                            <Button x:Name="TrainingButton" Style="{StaticResource TravelTab}" Tag="{x:Static ui:HudArt.Rune}" Click="TrainHero_Click" ToolTip="Развитие героя  ·  K"/>
+                            <Border x:Name="SkillBadge" Style="{StaticResource HudBadge}"><TextBlock x:Name="JourneyPointsText" Foreground="#482737" FontSize="12" FontWeight="Bold"/></Border>
+                        </Grid>
+                        <Grid>
+                            <Button x:Name="JourneyPack" Content="Инвентарь  I" Tag="{x:Static ui:HudArt.Bag}" Style="{StaticResource TravelTab}" Click="Pack_Click" ToolTip="Инвентарь и герой  ·  I"/>
+                            <Border x:Name="RepairBadge" Style="{StaticResource HudBadge}" Background="#B93126"><TextBlock Text="!" Foreground="White" FontSize="12" FontWeight="Bold"/></Border>
+                        </Grid>
+                        <Button x:Name="JourneyMap" Content="Карта  M" Tag="{x:Static ui:HudArt.Map}" Style="{StaticResource TravelTab}" Click="Map_Click" ToolTip="Карта  ·  M"/>
+                        <Button x:Name="JourneyJournal" Content="Журнал  J" Tag="{x:Static ui:HudArt.Book}" Style="{StaticResource TravelTab}" Click="Journal_Click" ToolTip="Журнал и заказы  ·  J"/>
+                        <Button x:Name="JourneyMenu" Content="Меню" Tag="{x:Static ui:HudArt.Settings}" Style="{StaticResource TravelTab}" Click="JourneyMenu_Click" ToolTip="Меню  ·  Esc"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <Grid x:Name="WorldFrame" Grid.RowSpan="3" Panel.ZIndex="-1" ClipToBounds="True" PreviewMouseWheel="WorldWheel" SizeChanged="FrameSizeChanged">
                 <Border x:Name="Viewport" ClipToBounds="True">
                     <Border.LayoutTransform><ScaleTransform x:Name="WorldScale" ScaleX="1" ScaleY="1"/></Border.LayoutTransform>
                     <Image x:Name="Field" Stretch="Fill" MouseLeftButtonDown="FieldClick" MouseMove="FieldMove" MouseLeftButtonUp="FieldRelease" LostMouseCapture="FieldLostCapture" Focusable="True"/>
                 </Border>
-                    <Grid x:Name="TacticalCards" IsHitTestVisible="False" Visibility="Collapsed" Margin="16,16" VerticalAlignment="Top">
-                        <Viewbox x:Name="FoeBox" HorizontalAlignment="Left" VerticalAlignment="Top" StretchDirection="DownOnly">
-                            <Border Width="240" Background="{StaticResource HudBand}" BorderBrush="#A97955" BorderThickness="1" CornerRadius="7" Padding="12">
+                    <Button x:Name="DressingButton" Click="Dressing_Click" Tag="{x:Static ui:HudArt.Potion}"
+                        Style="{StaticResource TrailAction}" ToolTipService.ShowOnDisabled="True" ToolTipService.InitialShowDelay="120"
+                        Margin="12,3,0,0" Padding="6,2,8,2" MinHeight="33" FontSize="13"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"/>
+                    <Grid x:Name="TacticalCards" Visibility="Collapsed" Margin="12,3,12,0" VerticalAlignment="Top">
+                        <Viewbox x:Name="FoeBox" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" StretchDirection="DownOnly">
+                            <StackPanel Width="{Binding Width,ElementName=FoeBox}">
+                            <Border x:Name="EnemyFrame" Style="{StaticResource HudIsland}" Padding="9,7">
                                 <StackPanel>
                                     <DockPanel>
-                                        <Image x:Name="FoeFace" Width="48" Height="48" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,10,0"/>
+                                        <Image x:Name="FoeFace" Width="36" Height="36" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,10,0"/>
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock x:Name="FoeRole" FontSize="12" FontWeight="Bold" Foreground="#FFAC85"/>
-                                            <TextBlock x:Name="FoeName" FontSize="16" FontWeight="Bold" Foreground="#FFE2AA" TextWrapping="Wrap" LineHeight="19"/>
+                                            <TextBlock x:Name="FoeRole" TextWrapping="Wrap" FontSize="12" FontWeight="Bold" Foreground="#FFAC85"/>
+                                            <TextBlock x:Name="FoeName" FontSize="15" FontWeight="Bold" Foreground="#FFE2AA" TextWrapping="Wrap" LineHeight="19"/>
                                         </StackPanel>
                                     </DockPanel>
-                                    <Grid Margin="0,9,0,0">
-                                        <ProgressBar x:Name="FoeBar" Style="{StaticResource HudMeter}" Height="19" Foreground="#9C3849"/>
+                                    <Grid Margin="0,4,0,0">
+                                        <ProgressBar x:Name="FoeBar" Style="{StaticResource HudMeter}" Height="16" Foreground="#9C3849"/>
                                         <TextBlock x:Name="FoeLife" TextAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" FontSize="13" Foreground="White"/>
                                     </Grid>
-                                    <TextBlock x:Name="FoeThreat" Foreground="#FFDDB4" Margin="0,6,0,0" FontSize="14" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="FoeThreat" Foreground="#FFDDB4" Margin="0,4,0,0" FontSize="13" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
+                            <Border x:Name="RelicBanner" Style="{StaticResource HudIsland}" Visibility="Collapsed"
+                                    Background="#F2382625" BorderBrush="#E1A450" Padding="8,6" Margin="0,6,0,0">
+                                <DockPanel>
+                                    <Image x:Name="RelicIcon" Width="32" Height="32" VerticalAlignment="Center"
+                                           RenderOptions.BitmapScalingMode="NearestNeighbor" Margin="0,0,6,0"/>
+                                    <StackPanel>
+                                        <TextBlock x:Name="RelicName" Foreground="#FFD580" FontSize="14" TextWrapping="Wrap" FontWeight="Bold"/>
+                                        <TextBlock x:Name="RelicStatus" Foreground="#FFE9C3" Margin="0,2,0,0" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            </StackPanel>
                         </Viewbox>
                         <Viewbox x:Name="ActionBox" HorizontalAlignment="Right" VerticalAlignment="Top" StretchDirection="DownOnly">
-                            <Border x:Name="ActionFrame" Width="240" Background="{StaticResource HudBand}" BorderBrush="#4C908A" BorderThickness="1" CornerRadius="7" Padding="13,12">
-                                <StackPanel>
+                            <StackPanel Width="{Binding Width,ElementName=ActionBox}">
+                                <Border x:Name="ActionFrame" IsHitTestVisible="False" Style="{StaticResource HudIsland}" Background="#FFF0C3" Padding="9,7">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Image x:Name="ActionIcon" Width="24" Height="24" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            <TextBlock x:Name="ActionName" VerticalAlignment="Center" FontWeight="Bold" Foreground="#1A5F45" FontSize="15" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="ActionDetail" FontSize="14" Foreground="#49322D" TextWrapping="Wrap" Margin="0,3,0,0" LineHeight="18"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="ChimeHint" Style="{StaticResource HudIsland}" Padding="7,5" Margin="0,6,0,0" IsHitTestVisible="False" Visibility="Collapsed">
                                     <DockPanel>
-                                        <Image x:Name="ActionIcon" Width="34" Height="34" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                        <TextBlock x:Name="ActionName" VerticalAlignment="Center" FontWeight="Bold" Foreground="#92F3DC" FontSize="16" TextWrapping="Wrap"/>
+                                        <Image x:Name="WaitingBell" Height="23" Width="23" Margin="0,0,6,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                        <TextBlock x:Name="ChimeTip" TextWrapping="Wrap" Foreground="#FFEBB0" FontSize="13" FontWeight="SemiBold"/>
                                     </DockPanel>
-                                    <TextBlock x:Name="ActionDetail" FontSize="14" Foreground="#F6EFDC" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="20"/>
-                                </StackPanel>
-                            </Border>
+                                </Border>
+                                <Button x:Name="ChimeButton" Margin="0,6,0,0" Padding="6,5" Visibility="Collapsed" Focusable="False"
+                                        Background="#234947" Foreground="#FFF1BA" BorderBrush="#F8CC77" Click="Chime_Click">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Image x:Name="CaughtBell" Height="25" Width="27" Margin="0,0,4,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                            <TextBlock x:Name="ChimeTitle" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="Bold"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,3,0,0">
+                                            <Image x:Name="CaughtPattern" Width="24" Height="24" Margin="0,0,5,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                            <TextBlock x:Name="ChimeShape" FontWeight="SemiBold" Foreground="#A1F0D8" FontSize="13" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="ChimeSwitch" Content="Tab  ·  Сменить" Margin="0,4,0,0" Padding="4,4" Visibility="Collapsed"
+                                        FontSize="13" Focusable="False" Background="#453640" Foreground="#FFEEAD" BorderBrush="#DA9953" Click="ChimeSwitch_Click"/>
+                            </StackPanel>
                         </Viewbox>
                     </Grid>
-                    <Viewbox x:Name="FirstSteps" Visibility="Collapsed" StretchDirection="DownOnly" Margin="14" VerticalAlignment="Bottom" HorizontalAlignment="Left">
-                        <Border Background="#F2132234" CornerRadius="7" BorderThickness="1" BorderBrush="#9E8255" Width="264" Padding="12,10">
+                    <Grid x:Name="Wayfinding" Visibility="Collapsed">
+                        <Image x:Name="GuideDots" IsHitTestVisible="False" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        <Button x:Name="PocketMapButton" Click="Map_Click" ToolTip="Открыть карту  ·  M" AutomationProperties.Name="Мини-карта. Открыть карту"
+                                Background="#442D29" BorderBrush="#F1BD7C" BorderThickness="1" Padding="2" Focusable="False"
+                                VerticalAlignment="Top" HorizontalAlignment="Right" Margin="12,63,12,0" Visibility="Collapsed">
+                            <Grid Width="143" Height="94" ClipToBounds="True">
+                                <Image x:Name="PocketMapImage" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                <Border Background="#EB412631" CornerRadius="3" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3" Padding="5,1">
+                                    <TextBlock Text="↑ С" Foreground="#FFF1C2" FontWeight="Bold" FontSize="12"/>
+                                </Border>
+                            </Grid>
+                        </Button>
+                        <Canvas>
+                            <Button x:Name="Waymark" Focusable="False" Click="Waymark_Click" Visibility="Collapsed" Padding="0" BorderThickness="0">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <ui:TrailPanel x:Name="Outer" Finish="Cocoa" BorderBrush="#FFCA62" Padding="10,5,12,7">
+                                            <ContentPresenter/>
+                                        </ui:TrailPanel>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Outer" Property="Background" Value="#266247"/>
+                                                <Setter TargetName="Outer" Property="BorderBrush" Value="#FFFFCE"/>
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Outer" Property="Opacity" Value=".76"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="M0,0 L18,8 0,16 4,8Z" Fill="#FFD25F" RenderTransformOrigin=".5,.5" VerticalAlignment="Center" Margin="1,2,9,2">
+                                        <Path.RenderTransform><RotateTransform x:Name="WayAngle"/></Path.RenderTransform>
+                                    </Path>
+                                    <TextBlock x:Name="WayName" FontSize="15" VerticalAlignment="Center" FontWeight="Bold" Foreground="#FFF1C8" MaxWidth="193" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Button>
+                        </Canvas>
+                        <Border x:Name="TrailNotice" Style="{StaticResource HudIsland}" IsHitTestVisible="False"
+                                       Visibility="Collapsed" MaxWidth="456" HorizontalAlignment="Center"
+                                       VerticalAlignment="Top" Padding="13,6" Margin="0,68,0,76">
+                            <TextBlock x:Name="TrailMessage" Foreground="#FFF1C8" TextAlignment="Center" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="15"/>
+                        </Border>
+                    </Grid>
+                    <Button x:Name="BellInvite" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Margin="14,0,0,67" Padding="10,6" Background="#24483F" BorderBrush="#FDD77D"
+                            Click="BellInvite_Click" Visibility="Collapsed" Focusable="False">
+                        <StackPanel Orientation="Horizontal">
+                            <Image x:Name="InviteIcon" Width="34" Height="34" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                             <StackPanel>
-                                <DockPanel>
-                                    <Image x:Name="TipIcon" Width="30" Height="30" Margin="0,0,9,0"/>
-                                    <TextBlock x:Name="TipTitle" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#FFE2A2" FontSize="16" TextWrapping="Wrap"/>
-                                </DockPanel>
-                                <TextBlock x:Name="TipBody" TextWrapping="Wrap" Foreground="#E2EEFC" FontSize="14" LineHeight="19" Margin="0,6,0,9"/>
-                                <UniformGrid Rows="1" Columns="2">
-                                    <Button x:Name="GuideButton" Content="Справка  H" Padding="6,4" FontSize="14" Click="Guide_Click" Margin="0,0,4,0" Background="#273D55" BorderBrush="#526B82"/>
-                                    <Button x:Name="GotIt" Content="Понятно" Padding="6,4" FontSize="14" Click="GotIt_Click" Margin="4,0,0,0" Background="#205450" BorderBrush="#5DB39F"/>
-                                </UniformGrid>
+                                <TextBlock x:Name="InviteTitle" FontSize="15" FontWeight="Bold" Foreground="#FFF1BC"/>
+                                <TextBlock x:Name="InviteBody" FontSize="14" Foreground="#ACEDCF"/>
                             </StackPanel>
+                        </StackPanel>
+                    </Button>
+                    <Viewbox x:Name="FirstSteps" Visibility="Collapsed" StretchDirection="DownOnly" Margin="14" VerticalAlignment="Bottom" HorizontalAlignment="Left">
+                        <Border Style="{StaticResource HudIsland}" Background="#FCFFF0C3" Padding="8,5,4,6" Width="245">
+                            <DockPanel>
+                                <Button x:Name="GotIt" Foreground="#693735" DockPanel.Dock="Right" Content="×" Padding="6,1" FontSize="18" VerticalAlignment="Top" Click="GotIt_Click" BorderThickness="0" Background="Transparent" ToolTip="Скрыть совет"/>
+                                <Button x:Name="GuideButton" VerticalAlignment="Center" Padding="2" Click="Guide_Click" Background="Transparent" BorderThickness="0" ToolTip="Справка  H" Margin="0,0,7,0">
+                                    <Image x:Name="TipIcon" Width="26" Height="26"/>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="TipTitle" FontWeight="Bold" Foreground="#195B43" FontSize="14"/>
+                                    <TextBlock x:Name="TipBody" TextWrapping="Wrap" Foreground="#482635" FontSize="14" LineHeight="18"/>
+                                </StackPanel>
+                            </DockPanel>
                         </Border>
                     </Viewbox>
                     <Canvas>
                         <Button x:Name="PlacePrompt" Visibility="Collapsed" Click="Interact_Click" Focusable="False"
-                                Padding="10,4" FontSize="14" Background="#432F30" Foreground="#FFF1C6" BorderBrush="#F4BE72"/>
+                                Padding="12,5" FontSize="16" FontWeight="Bold" Background="#275D43" Foreground="#FFF5C9" BorderBrush="#FFEEAB"/>
                     </Canvas>
-                    <Border x:Name="ZoomPad" Margin="12" CornerRadius="6" Background="#DC102032" BorderThickness="1" BorderBrush="#947555" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                    <Border x:Name="ZoomPad" Margin="12,12,12,15" Style="{StaticResource HudIsland}" HorizontalAlignment="Right" VerticalAlignment="Bottom">
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="ZoomLess" Click="ZoomLess_Click" Padding="8,2" FontSize="17" Focusable="False" BorderThickness="0" Background="Transparent" Content="−" ToolTip="Отдалить   −"/>
                             <Button x:Name="ZoomValue" Click="ZoomDefault_Click" Padding="4,2" FontSize="13" MinWidth="50" Focusable="False" BorderThickness="0" Background="Transparent" Content="100%" ToolTip="Сбросить масштаб   0"/>
@@ -1159,28 +1393,30 @@
                         </StackPanel>
                     </Border>
             </Grid>
-            <Border Grid.Row="2" Background="{StaticResource HudBand}" BorderThickness="0,2,0,0" BorderBrush="#947555" Padding="10,4">
-                <DockPanel VerticalAlignment="Center">
-                    <Button x:Name="TrainingButton" DockPanel.Dock="Left" Style="{StaticResource HudCommand}" Tag="{x:Static ui:HudArt.Rune}" Click="TrainHero_Click" ToolTip="Развитие героя  ·  K" Margin="0,0,5,0"/>
-                    <Button x:Name="UseButton" DockPanel.Dock="Right" Click="ActionButton_Click" Style="{StaticResource HudCommand}" Tag="{x:Static ui:HudArt.Steps}" Visibility="Collapsed"/>
-                    <Button x:Name="BattleMastery" Visibility="Collapsed" DockPanel.Dock="Right" Click="BattleMastery_Click" Style="{StaticResource HudCommand}" Tag="{x:Static ui:HudArt.Rune}" Margin="5,0"/>
-                    <Button x:Name="BattleSkill" Visibility="Collapsed" DockPanel.Dock="Right" Click="BattleSkill_Click" Style="{StaticResource HudCommand}"/>
-                    <Button x:Name="RouteButton" DockPanel.Dock="Right" Style="{StaticResource HudCommand}" Tag="{x:Static ui:HudArt.Steps}" Click="RouteButton_Click" Visibility="Collapsed"/>
-                    <ui:HudPlate x:Name="GoalFrame" Ribbon="True" MinHeight="44" VerticalAlignment="Center" MaxWidth="1120" RenderOptions.BitmapScalingMode="HighQuality">
-                        <TextBlock x:Name="StatusLine" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" Foreground="#FFF1CE" TextAlignment="Center" Margin="62,10"/>
-                    </ui:HudPlate>
-                </DockPanel>
-            </Border>
+            <DockPanel x:Name="ActionDock" Grid.Row="2" Margin="140,4,140,11" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Button x:Name="UseButton" DockPanel.Dock="Right" Click="ActionButton_Click" Style="{StaticResource TrailAction}" Visibility="Collapsed"/>
+                <Button x:Name="BattleMastery" Visibility="Collapsed" DockPanel.Dock="Right" Click="BattleMastery_Click" Style="{StaticResource TrailAction}" Tag="{x:Static ui:HudArt.Rune}"/>
+                <Button x:Name="BattleSkill" ToolTipService.ShowOnDisabled="True" Visibility="Collapsed" DockPanel.Dock="Right" Click="BattleSkill_Click" Style="{StaticResource TrailAction}"/>
+                <Button x:Name="RouteButton" DockPanel.Dock="Right" Style="{StaticResource TrailAction}" Click="RouteButton_Click"
+                        FontWeight="Bold" MinWidth="92" Padding="14,4" Visibility="Collapsed"/>
+                <Border x:Name="GoalFrame" Style="{StaticResource HudIsland}" MinHeight="39" Padding="10,5,14,5">
+                    <DockPanel VerticalAlignment="Center">
+                        <Image x:Name="GoalGlyph" Width="24" Height="24" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                        <TextBlock x:Name="GoalDistance" DockPanel.Dock="Right" VerticalAlignment="Center" TextAlignment="Right" Foreground="#FFD475" FontWeight="SemiBold" FontSize="14" Margin="14,0,0,0"/>
+                        <TextBlock x:Name="StatusLine" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="16" LineHeight="19" FontWeight="SemiBold" Foreground="#FFF2CA"/>
+                    </DockPanel>
+                </Border>
+            </DockPanel>
             <Grid x:Name="Shade" Grid.RowSpan="3" Background="#AA05090C" KeyboardNavigation.TabNavigation="Cycle">
                 <Border x:Name="TitleVeil" Background="#AB070B1F" IsHitTestVisible="False"/>
-                <Border x:Name="SheetFrame" MaxWidth="736" Margin="30,20" MaxHeight="740" VerticalAlignment="Center" Background="{StaticResource HudBand}" Padding="20,14" CornerRadius="9" BorderThickness="2" BorderBrush="#B6925E">
+                <ui:TrailPanel x:Name="SheetFrame" MaxWidth="736" Margin="30,20" MaxHeight="740" VerticalAlignment="Center" Finish="Cocoa" Padding="20,14" BorderThickness="2" BorderBrush="#ECB961">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="SpeechWidth" Width="0"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Border x:Name="Speech" Visibility="Collapsed" BorderThickness="0,0,1,0" BorderBrush="#4C6173" Margin="0,0,14,0" Padding="0,0,12,0">
+                        <Border x:Name="Speech" Visibility="Collapsed" BorderThickness="0,0,1,0" BorderBrush="#B77A4F" Margin="0,0,14,0" Padding="0,0,12,0">
                             <DockPanel VerticalAlignment="Center">
                                 <Image x:Name="SpeakerArt" Width="148" Height="128" Margin="-4,0,0,0" Stretch="Uniform"
                                        SnapsToDevicePixels="True" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
@@ -1189,11 +1425,14 @@
                                     <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="SpeechScroll" Margin="0,5,0,6">
                                         <TextBlock x:Name="SpeechLine" Foreground="#FFFAE5" FontSize="17" LineHeight="24" TextWrapping="Wrap"/>
                                     </ScrollViewer>
+                                    <Viewbox HorizontalAlignment="Left" StretchDirection="DownOnly">
                                     <StackPanel x:Name="SpeechPager" Orientation="Horizontal">
-                                        <Button x:Name="PagePrevious" Content="‹" FontSize="17" Padding="8,1" ToolTip="Назад   ←" Click="PagePrevious_Click"/>
-                                        <TextBlock x:Name="SpeechCount" FontSize="14" Foreground="#B4CAD9" VerticalAlignment="Center" Margin="9,0"/>
-                                        <Button x:Name="PageNext" Content="Дальше  ›" FontSize="14" Padding="9,4" ToolTip="Дальше   → / Пробел" Click="PageNext_Click"/>
+                                        <Button x:Name="PagePrevious" Background="#614035" BorderBrush="#C48049" Content="‹" FontSize="17" Padding="8,1" ToolTip="Назад   ←" Click="PagePrevious_Click"/>
+                                        <TextBlock x:Name="SpeechCount" FontSize="14" Foreground="#F3CDA0" VerticalAlignment="Center" Margin="9,0"/>
+                                        <Button x:Name="PageNext" Background="#614035" BorderBrush="#C48049" Content="Подробнее  ›" FontSize="14" Padding="9,4" ToolTip="Дальше   → / Пробел" Click="PageNext_Click"/>
+                                        <Button x:Name="PageStart" Content="К делу" Background="#245842" BorderBrush="#89C779" Padding="9,4" Margin="6,0,0,0" ToolTip="К началу  ·  Home" Click="PageStart_Click"/>
                                     </StackPanel>
+                                    </Viewbox>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -1204,17 +1443,17 @@
                             <TextBlock x:Name="AnswerName" Foreground="#99E2D3" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
                         </StackPanel>
                     <DockPanel Grid.Column="1" x:Name="AnswerColumn">
-                        <ui:HudPlate x:Name="SheetRibbon" DockPanel.Dock="Top" Ribbon="True" Margin="0,0,0,10" MinHeight="51" RenderOptions.BitmapScalingMode="HighQuality">
-                            <TextBlock x:Name="SheetTitle" TextAlignment="Center" VerticalAlignment="Center" FontSize="22" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#FFE2A3" Margin="56,10"/>
-                        </ui:HudPlate>
+                        <ui:TrailPanel x:Name="SheetRibbon" DockPanel.Dock="Top" Finish="Scroll" Margin="0,1,4,10" MinHeight="51">
+                            <TextBlock x:Name="SheetTitle" TextAlignment="Center" VerticalAlignment="Center" FontSize="21" TextWrapping="Wrap" FontWeight="Bold" Foreground="#572E2E" Margin="28,8,28,10"/>
+                        </ui:TrailPanel>
                         <ScrollViewer x:Name="SheetScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="Options"/>
                         </ScrollViewer>
                     </DockPanel>
                     </Grid>
-                </Border>
+                </ui:TrailPanel>
             </Grid>
-            <Canvas x:Name="Promotion" Grid.Row="1" IsHitTestVisible="False" ClipToBounds="True"/>
+            <Canvas x:Name="Promotion" Grid.Row="{Binding (Grid.Row),ElementName=WorldFrame}" Grid.RowSpan="{Binding (Grid.RowSpan),ElementName=WorldFrame}" IsHitTestVisible="False" ClipToBounds="True"/>
         </Grid>
     </Grid>
 </Window>

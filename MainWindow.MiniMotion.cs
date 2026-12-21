@@ -9,7 +9,7 @@ public partial class MainWindow
     // One active board per overlay. Logical actions commit immediately.
     // Leaving the sheet cancels only the painting, never the player's move.
     private Action<double>? miniFrame;
-    private void PlayMini(double duration,int frames,Action<double> paint)
+    private void PlayMini(double duration,int frames,Action<double> paint,bool linear=false)
     {
         // Use the same capped frame delta as walking. A delayed WPF paint
         // or a minimized window should not consume an entire short action.
@@ -21,8 +21,8 @@ public partial class MainWindow
             if(frame==previous)return;
             previous=frame;
             double fraction=frame/(double)frames;
-            paint(fraction*fraction*(3-2*fraction));
-            if(frame==frames)miniFrame=null;
+            if(frame==frames)miniFrame=null; // A completion can start the next beat.
+            paint(linear?fraction:fraction*fraction*(3-2*fraction));
         };
         miniFrame(0);
     }

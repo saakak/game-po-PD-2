@@ -37,6 +37,41 @@ public partial class MainWindow
         dc.DrawRectangle(Ink("#101C20"),null,area);
         return dc;
     }
+    // Each legacy district retains its authored origin and art cache. Only
+    // the part visible on this side of the crossing is composited. Walkers
+    // straddling a seam are drawn just once, outside the two terrain clips.
+    private void PaintValley(DrawingContext dc,bool moving)
+    {
+        if(!story.Overland){DrawQuarter(dc,moving,camera.X,true);return;}
+        double eye=story.GroundX(camera.X);
+        double radius=Viewport.ActualWidth/(2*TileSize)+1;
+        bool seam=story.Road!=null || Math.Abs(story.X-70.5)<5 || Math.Abs(story.X-133.5)<5;
+        int district=eye<Highway.Copper.Start+Highway.Length/2?0:eye<Highway.Rune.Start+Highway.Length/2?1:2;
+        double local=eye-Highway.Length*district;
+        double west=district==0?-64:Highway.Both[district-1].Cut+.5;
+        double east=district==2?256:Highway.Both[district].Cut+.5;
+        if(local+radius>=west && local-radius<=east)
+        {
+            double left=Math.Round(Viewport.ActualWidth*.5+(west-local)*TileSize);
+            dc.PushClip(new RectangleGeometry(new Rect(left,0,(east-west)*TileSize,Viewport.ActualHeight)));
+            DrawQuarter(dc,moving,local,!seam);
+            dc.Pop();
+        }
+        foreach(var road in Highway.Both)
+        {
+            double near=road.Start-.5,far=near+Highway.Length;
+            if(eye+radius>=near && eye-radius<=far)
+                PaintHighway(dc,road,eye-road.Start,moving,seam);
+            else if(eye+radius+7>=near && eye-radius-7<=far)
+                WarmBridge(road,eye<near,(int)camera.Y);
+        }
+        if(seam && story.Road==null && radius<5)
+        {
+            if(story.Name=="Друид")PaintCompanion(dc);
+            PaintWalker(dc,moving);
+        }
+    }
+
     private void DrawProvince(bool moving)
     {
         ApplyZoom();
@@ -49,26 +84,20 @@ public partial class MainWindow
             RenderOptions.SetBitmapScalingMode(Field,BitmapScalingMode.NearestNeighbor);
             dc.DrawRectangle(Ink(story.Hour is <6 or >=19?"#153961":story.Hour is 6 or 18?"#666E8B":"#2BA6A4"),null,new Rect(Viewport.RenderSize));
             var coast=Screen(192.5,4.5);
-            var south=Screen(192.5,45.5);
+            var south=Screen(192.5,41.5);
             if(coast.X<Viewport.ActualWidth || coast.Y>0 || south.Y<Viewport.ActualHeight)
             {
                 int frame=(int)(Seconds*4)%4;
                 for(int x=(int)camera.X-(int)(Viewport.ActualWidth/96)-2;x<camera.X+Viewport.ActualWidth/96+2;x++)
                 for(int y=(int)camera.Y-(int)(Viewport.ActualHeight/96)-3;y<camera.Y+Viewport.ActualHeight/96+3;y++)
                 {
-                    if(OnFirstRoad(x,y) && (y!=45 || x is <86 or >115)) continue;
-                    if(y>=45 && x is >=86 and <=115)
-                    {
-                        var origin=Screen(0,0);
-                        DrawSeaFloor(x,y,frame,(bitmap,u,v)=>dc.DrawImage(Lit(bitmap),new Rect(Math.Round(origin.X)+u*3,Math.Round(origin.Y)+v*3,48,48)));
-                        continue;
-                    }
+                    if(OnFirstRoad(x,y) && !ValleyCoast.Sea(x,y))continue;
                     if((x*7+y*13)%5!=0)continue;
                     var pt=Screen(x,y);
                     dc.DrawImage(Lit(Art("water"+frame,16,10,a=>a.Ripple(frame))),new Rect(Math.Round(pt.X),Math.Round(pt.Y),48,30));
                 }
             }
-            DrawQuarter(dc,moving);
+            PaintValley(dc,moving);
             DrawOutdoorLights(dc);
             dc.Pop();
             return;

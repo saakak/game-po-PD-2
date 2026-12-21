@@ -13,9 +13,10 @@ internal static class BenchChecks
         try{s.Save(path);return Chronicle.Load(path);}
         finally{if(File.Exists(path))File.Delete(path);}
     }
-    private static WorkshopPuzzle Solve(bool liquid,int recipe,Random? rng=null)
+    private static WorkshopPuzzle Solve(bool liquid,int recipe,Random? rng=null,int day=0)
     {
-        var p=new WorkshopPuzzle(liquid,recipe);
+        var p=new WorkshopPuzzle(liquid,recipe,day);
+        Check(!p.Complete,"a shift never starts solved");
         if(rng!=null)
             for(int i=0;i<32 && !p.Complete;i++)p.Move(rng.Next(p.Count));
         for(int i=0;i<24 && !p.Complete;i++)Check(p.Move(p.Hint()),"suggested move");
@@ -28,6 +29,17 @@ internal static class BenchChecks
         foreach(bool potions in new[]{true,false})
         for(int task=0;task<4;task++)
         for(int n=0;n<100;n++) Solve(potions,task,random);
+        foreach(bool potions in new[]{true,false})
+        for(int day=1;day<=8;day++)
+        {
+            var p=Solve(potions,0,day:day);
+            p.Reset();
+            var same=new WorkshopPuzzle(potions,0,day);
+            var next=new WorkshopPuzzle(potions,0,day+1);
+            Check((p.Position,p.Goal)==(same.Position,same.Goal) && (p.Position,p.Goal)!=(next.Position,next.Goal),
+                "day changes, reset does not");
+            for(int j=0;j<20;j++)Solve(potions,0,random,day);
+        }
         foreach(var name in new[]{"Мечник","Друид","Крюкарь"})
         foreach(var points in new[]{9,12})
         foreach(bool liquid in new[]{true,false})
@@ -53,7 +65,9 @@ internal static class BenchChecks
             Check(!h.Practice(branch) && h.Practice(basis) && h.Practice(basis) && !h.Practice(basis) &&
                 h.Practice(branch) && h.Practice(branch) && !h.Practice(branch),"tree");
             int before=h.Investment;
-            Check(h.BenchPractice(Solve(liquid,0)) && !h.BenchPractice(Solve(liquid,0)) && h.Investment==before+1,"one shift");
+            Check(!h.BenchPractice(Solve(liquid,0)) && !h.BenchPractice(Solve(liquid,0,day:h.Day-1)) &&
+                h.BenchPractice(Solve(liquid,0,day:h.Day)) && !h.BenchPractice(Solve(liquid,0,day:h.Day)) &&
+                h.Investment==before+1,"one shift today, no reused lesson");
             foreach(var r in Chronicle.BenchRecipes.Where(p=>p.Trade==trade))
             {
                 h.Add(r.Main,9);h.Add(r.Extra,9);

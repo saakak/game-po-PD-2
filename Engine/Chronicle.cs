@@ -24,7 +24,7 @@ public sealed partial class Chronicle
     public string Trade { get; set; } = "Нет";
     public Guid BearId { get; set; } = Guid.NewGuid();
     public Dictionary<string,int> Values { get; set; } = new();
-    public HashSet<string> Flags { get; set; } = new();
+    public HashSet<string> Flags { get; set; } = new() { "road.survey" };
     public List<Gear> Bag { get; set; } = new();
     public Gear? Service { get; set; }
     public int Training { get; set; }
@@ -48,6 +48,8 @@ public sealed partial class Chronicle
     {
         Elapse(Day*1440+480-Minutes);
         Energy=MaxEnergy;
+        Wounds=0;
+        DressingSpent=false;
         BearHp=BearMax;
         Flags.Remove("spent");
     }
@@ -57,7 +59,12 @@ public sealed partial class Chronicle
     public int Hour => Minutes / 60 % 24;
     public int Get(string id) => Values.GetValueOrDefault(id);
     public bool Has(string id) => Flags.Contains(id);
-    public void Add(string id, int n = 1) => Values[id] = Get(id) + n;
+    public void Add(string id, int n = 1)
+    {
+        if(id==Starleaf && n<0 && Get(DriedStock)>0)
+            Values[DriedStock]=Math.Max(0,Get(DriedStock)+n);
+        Values[id]=Get(id)+n;
+    }
     public void Gain(int xp)
     {
         int before = Level;
@@ -84,8 +91,9 @@ public sealed partial class Chronicle
         if(state.Values==null || state.Bag==null || state.Flags==null || state.Residents==null ||
            state.Contracts==null || state.Tracking==null || state.Residents.Values.Any(r=>r==null))
             throw new InvalidDataException("Не удалось восстановить данные мира");
-        if(!Enum.IsDefined(state.Difficulty) || state.WorldSeed<=0 || state.Battle!=null && state.Difficulty!=state.Battle.Difficulty ||
+        if(!state.Knows(state.Voice) || !Enum.IsDefined(state.Difficulty) || state.WorldSeed<=0 || state.Battle!=null && state.Difficulty!=state.Battle.Difficulty ||
            !double.IsFinite(state.WalkRemainder) || state.WalkRemainder<0 || state.WalkRemainder>=WalkPerMinute ||
+           state.Wounds is <0 or >10000 || state.Get(DriedStock)<0 || state.FreshLeaves<0 ||
            state.Training is <0 or >100 || state.Get("bag.sessions") is <0 or >BagLimit ||
            state.Name is not ("Мечник" or "Друид" or "Крюкарь") || state.Region is not ("Дом" or "Долина" or Tideway.Isle or Passage.Map) && !SealMap.IsInner(state.Region) ||
            !double.IsFinite(state.X) || !double.IsFinite(state.Y) ||
@@ -103,12 +111,22 @@ public sealed partial class Chronicle
                !Byways.Active(state,site.Id) && (state.Surveyed(site) || state.Has("pass."+site.Id))) ||
            (state.Region==Passage.Map)!=state.InPassage || state.Hall!=null && !state.Hall.Valid(state) ||
            state.Battle?.MineDepth is <0 or >3 || state.Battle is {} fight &&
-               (fight.Recovering && (fight.Site!=RoadDungeon.Spire || (fight.Floor<25 && fight.Floor is not (10 or 20)) || fight.EnemyHp<=0 || fight.Strike!=null) ||
+               (!Legend.ValidMemory(state,fight) || fight.ChimePattern is <0 or >CaveEncounter.LastPattern || fight.ChimeSpent && fight.ChimePattern.HasValue ||
+                (fight.ChimeSpent || fight.ChimePattern.HasValue) && (fight.Turn<1 || !state.Has("awake")) ||
+                fight.Recovering && (fight.Site!=RoadDungeon.Spire || (fight.Floor<25 && fight.Floor is not (10 or 20)) || fight.EnemyHp<=0 || fight.Strike!=null) ||
                 fight.TowerWindups<0 || fight.TowerWindups>fight.Turn ||
+                fight.Echo is {} echo && (!fight.TowerDuel || fight.Difficulty==JourneyDifficulty.Easy ||
+                    !ValidCell(echo.At) || echo.Pattern is <1 or >CaveEncounter.LastPattern || fight.EnemyHp<=0 ||
+                    fight.TowerWindups<(fight.Strike==null?1:2)) ||
                 !fight.TowerDuel && (fight.TowerWindups>0 || fight.HookBraced || fight.QuickFollow) ||
                 fight.HookBraced && (state.Name!="Крюкарь" || fight.Turn==0) ||
+                fight.GuardSpent && (fight.BellCave || fight.Trip==EncounterId.Challenge || state.Name!="Мечник" ||
+                    fight.Turn<=0 || fight.AllDefeated) ||
+                fight.OpenAfterGuard && (!fight.BellCave || state.Name!="Мечник" || fight.Turn<=0 ||
+                    fight.EnemyHp<=0 || fight.Strike!=fight.Player) ||
                 fight.QuickFollow && (fight.Difficulty!=JourneyDifficulty.Hard || fight.Strike==null || fight.TowerWindups%2!=1) ||
-                !state.ValidDungeon(fight) || !CaveEncounter.CheckSavedGroup(fight,state.Level) || !Enum.IsDefined(fight.Seal) || !Enum.IsDefined(fight.Trip) || fight.StrikePattern is <0 or >8 ||
+                !state.ValidDungeon(fight) || !CaveEncounter.ValidSignatures(state,fight) ||
+                !CaveEncounter.CheckSavedGroup(fight,state.Level) || !Enum.IsDefined(fight.Seal) || !Enum.IsDefined(fight.Trip) || fight.StrikePattern is <0 or >CaveEncounter.LastPattern ||
                 !Enum.IsDefined(fight.Read) || fight.Read!=TrialRead.None && fight.Trip!=EncounterId.Challenge ||
                 fight.Trip!=EncounterId.None && (fight.MineDepth!=0 || fight.Seal!=SealRoom.None || fight.Practice ||
                     state.Region!="Долина" || state.Get("ticket."+fight.Trip)!=state.Day || state.Get("victory."+fight.Trip)==state.Day) ||
@@ -122,6 +140,7 @@ public sealed partial class Chronicle
             s.Value.Stage is <0 or >4 || s.Value.Wins<0 || s.Value.Failures<0))
             throw new InvalidDataException("Не удалось восстановить доску заданий");
         if(!state.FollowingLetter && !state.OnJob(state.Tracking))state.Tracking="";
+        state.RestoreRoads();
         state.SettleDeadlines();
         return state;
     }
@@ -177,7 +196,10 @@ public sealed class Gear
     public string Label => $"{Name}  +{Power}   •   Руна {Rune}   •   Прочность {Durability}/12";
 }
 
-public record Landmark(string Region, int X, int Y, string Id, string Title, string Art = "sign");
+public record Landmark(string Region, int X, int Y, string Id, string Title, string Art = "sign")
+{
+    internal bool OnRoad=>Art is "road" or "road.fight" or "river";
+}
 
 // Centre column and front row of the foundation. Roof overhang is decorative.
 internal readonly record struct Building(int X,int Front,int Width,int Depth)
@@ -229,7 +251,8 @@ public sealed class Province
     {
         for (int i=-2;i<=2;i++)
         for (int j=-2;j<=2;j++)
-            Tile(s.Region,(int)s.X+i*Span,(int)s.Y+j*Span);
+            Tile(s.Region,WorldNavigation.Cell(s.StreetX(s.GroundX(s.X)+i*Span)),
+                WorldNavigation.Cell(s.Y)+j*Span);
     }
 
     internal static char Terrain(string region, int x, int y)
@@ -242,6 +265,7 @@ public sealed class Province
         if (region != "Долина")
             return x is >= 2 and <= 36 && y is >= 3 and <= 19 ?
                 (y is >= 10 and <= 12 ? '=' : '.') : '~';
+        if (Highway.At(x) is {} roadSection)return roadSection.Tile(x,y);
         if (x is >=5 and <68 && y is >=2 and <16)
         {
             if(NorthBank.Dock(x,y))return 'b';
@@ -253,6 +277,7 @@ public sealed class Province
                 return NorthBank.Lane(x,y)<=0?'=':'p';
             }
         }
+        if ((y<=9 || y>=40 || x>=185) && ValleyCoast.Sea(x,y))return '~';
         if ((y<=12 || y>=36) && WatchLight.Tile(x,y,out var outskirts))return outskirts;
         if (VelisQuarter.Contains(x,y)) return VelisQuarter.TileAt(x,y);
         if (Byways.TryTile(x,y,out var road))return road;

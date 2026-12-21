@@ -43,13 +43,13 @@ internal sealed partial class VelisArt
         }
     }
 
-    internal void BalanceBeam(int current,int target,bool rune)
+    internal void BalanceBeam(int current,int target,bool rune,int? angle=null)
     {
         const int dark=0x151925;
         Bar(0,0,w,h,0x1B2737);Box(1,1,w-2,h-2,0x182233,0x4C4451);
         for(int i=0;i<6;i++)Box(6+i*35,3,31,h-6,0x222C3C,0x212B3A);
         Bar(0,47,w,5,Wood);Bar(0,47,w,1,Honey);
-        int tilt=Math.Clamp(target-current,-6,6);
+        int tilt=angle??Math.Clamp(target-current,-6,6);
         for(int y=8;y<48;y++)
         {
             int side=3+y/10;
@@ -60,6 +60,14 @@ internal sealed partial class VelisArt
         Ray(52,12-tilt,112,tilt*2,dark,5);Ray(53,13-tilt,112,tilt*2,Honey,3);
         Ray(54,13-tilt,112,tilt*2,Cream);
         Overlay(108,14,7);
+        if(tilt==0 && current==target)
+        {
+            Ray(104,14,3,3,Cream,2);Ray(107,17,5,-6,Cream,2);
+            foreach(int x in new[]{72,142})
+            {
+                Bar(x-4,9,9,1,Sun);Bar(x,5,1,9,Cream);Bar(x-1,8,3,3,Cream);
+            }
+        }
         void Overlay(int x,int y,int r)
         {
             Oval(x,y,r+1,r+1,dark);Oval(x,y,r,r,Honey);Oval(x,y,r-2,r-2,0x347D7D);

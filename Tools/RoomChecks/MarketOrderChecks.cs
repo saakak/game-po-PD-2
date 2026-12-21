@@ -14,10 +14,10 @@ internal static class MarketOrderChecks
         var s=Customer();
         s.Add("Полотно");
         var quilt=s.QuoteOrder(Plan("quilt"))!;
-        Check(quilt.Total==15 && !quilt.Partial,"остатки");
-        s.Coins=14;
-        Check(!s.BuyOrder(quilt) && s.Coins==14 && s.Get("Полотно")==1 && s.Get("Кожа")==0,"недостаточно денег");
-        s.Coins=15;
+        Check(quilt.Total==25 && !quilt.Partial,"остатки");
+        s.Coins=24;
+        Check(!s.BuyOrder(quilt) && s.Coins==24 && s.Get("Полотно")==1 && s.Get("Кожа")==0,"недостаточно денег");
+        s.Coins=25;
         s.Minutes=1080;
         Check(!s.BuyOrder(quilt),"закрыто");
         s.Minutes=480;
@@ -33,8 +33,8 @@ internal static class MarketOrderChecks
         s.Add("Торг",5);s.Reputation=6;
         Check(!s.BuyOrder(quilt),"устаревшая скидка");
         var discounted=s.QuoteOrder(Plan("quilt"))!;
-        Check(discounted.Total==13 && s.BuyOrder(discounted) && !s.BuyOrder(discounted) &&
-            s.Coins==2 && s.Get("Полотно")==2 && s.Get("Кожа")==1,"подтверждение");
+        Check(discounted.Total==20 && s.BuyOrder(discounted) && !s.BuyOrder(discounted) &&
+            s.Coins==5 && s.Get("Полотно")==2 && s.Get("Кожа")==1,"подтверждение");
         var cloth=Chronicle.Goods.Single(g=>g.Name=="Полотно");
         s.Coins=100;
         Check(s.TradeGood(cloth,true) && !s.BuyOrder(discounted),"продажа");
@@ -57,7 +57,7 @@ internal static class MarketOrderChecks
         s.Minutes+=1440;
         Check(!s.BuyOrder(fair),"ярмарка прошла");
         s.Minutes-=1440;
-        Check(fair.Total==44 && s.BuyOrder(fair) && s.Get("Звездолист")==2 &&
+        Check(fair.Total==44 && s.BuyOrder(fair) && s.Get("Звездолист")==2 && s.FreshLeaves==0 &&
             s.Shards==0 && s.Bag.Count==0,"только ярмарочное сырьё");
 
         foreach(var plan in Outfitting.Plans)

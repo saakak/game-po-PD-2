@@ -54,66 +54,74 @@ internal sealed partial class VelisArt
     private static double Path(int x,int y)
     {
         double u=x/16d,v=y/16d;
-        if(v>36 && u is >=57.5 and <83.5 or >=119.5 and <147.5)
-            return Byways.Lane(u,v)*16;
         if(u>=4.5 && u<54.5 && v<=(u<30.5?15.6:20.55))
             return NorthBank.Lane(u,v)*16;
-        // Paths to the rear courts follow the gaps between neighbouring
-        // houses. They finish at the foot of the landmark, clear of the bank.
-        if(v>27.5 && (u<54.5 || u>150) || v<20.75 && (u is >85 and <115 || u>150))
-            return CourtPath(u,v)*16;
+        if(v>27.5 && u<30.5)return CourtPath(u,v)*16;
         double plaza=Math.Sqrt(Math.Pow((u-16)/1.28,2)+Math.Pow(v-24.8,2))-3.55;
         double road=Math.Abs(v-25+.22*Math.Sin((u-5)*.51))-1.29;
-        if(u is >=74 and <=90 or >=114 and <=124)
+        // A lane ends in a round cap, never at the edge of a map section.
+        // Overlap junctions so the same path continues through both districts.
+        double Strip(double across,double along,double start,double end,double radius)
         {
-            double mid=u<100?Byways.Copper+.5:Byways.Rune+.5;
-            double offset=Math.Abs(u-mid);
-            double bend=Math.Max(Math.Abs(offset-(u<100?3.5:2.5))-.73,Math.Abs(v-25)-11);
-            double fork=Math.Max(Math.Abs(Math.Abs(v-25)-11)-.6,offset-6.5);
-            road=Math.Min(road,Math.Min(fork,bend));
+            double outside=Math.Max(start-along,along-end);
+            if(outside<=0)return Math.Abs(across)-radius;
+            return Math.Sqrt(across*across+outside*outside)-radius;
         }
-        if(v is >21 and <26 && RoadDungeon.At("Долина",u,v-1) is {} passage)
-            road=Math.Min(road,Math.Abs(u-passage.Door.X)-.66);
-        if(u>30.5)
+        double Street(double at,double begin,double end,double radius=.74)=>Strip(u-at,v,begin,end,radius);
+        double Row(double at,double begin,double end,double radius=.62)=>Strip(v-at,u,begin,end,radius);
+        if(u>=30.5)
         {
-            if(u>150)
+            if(v>31 && u is >=57 and <=148)
+                road=Math.Min(road,Byways.Lane(u,v));
+            if(v>20.7 && v<26 && RoadDungeon.At("Долина",u,v-1) is {} passage)
+                road=Math.Min(road,Street(passage.Door.X,22,25,.66));
+            if(u<58)
             {
-                double terrace=Math.Sqrt(Math.Pow((u-168)/1.9,2)+Math.Pow(v-25,2))-4.3;
-                double walk=Math.Min(Math.Abs(u-168)-1.4,Math.Min(Math.Abs(v-14),Math.Abs(v-36))-.54);
-                for(int n=156;n<=180;n+=8) walk=Math.Min(walk,Math.Abs(u-n)-.94);
-                return Math.Min(road,Math.Min(terrace,walk))*16;
+                double square=Math.Sqrt(Math.Pow((u-44)/1.8,2)+Math.Pow(v-25,2))-3.2;
+                road=Math.Min(road,square);
+                if(v>26)road=Math.Min(road,CourtPath(u,v));
+                for(int n=36;n<=52;n+=8)road=Math.Min(road,Street(n,20.4,25,.91));
+                for(int n=32;n<=48;n+=8)road=Math.Min(road,Street(n,15,25));
             }
-            if(u>=115)
+            if(u is >=55 and <=151)
             {
-                double path=Math.Max(Math.Min(Math.Abs(u-128),Math.Abs(u-144))-.73,Math.Max(11.9-v,v-36));
-                if(v>34)path=Math.Min(path,Math.Max(Math.Abs(u-143.6+.32*(v-36))-.71,v-40));
-                double branch=Math.Min(Math.Abs(v-14),Math.Abs(v-36))-.52;
-                return Math.Min(road,Math.Min(path,branch))*16;
+                if(u<88)
+                {
+                    road=Math.Min(road,Math.Min(Street(64,10.4,36),Row(10.4,62,64,.75)));
+                    road=Math.Min(road,Street(81,14,36));
+                }
+                if(u>112)
+                {
+                    road=Math.Min(road,Math.Min(Street(128,12,36),Street(144,14,36)));
+                    road=Math.Min(road,Math.Min(Street(143,36,39),Street(116,14,36)));
+                }
+                road=Math.Min(road,Math.Min(Row(14,64,88),Row(36,64,88)));
+                road=Math.Min(road,Math.Min(Row(14,112,144),Row(36,112,144)));
             }
-            if(u>80)
+            if(u is >85 and <115)
             {
                 double market=Math.Sqrt(Math.Pow((u-100)/2.15,2)+Math.Pow(v-25,2))-4.55;
-                double walk=Math.Abs(u-100)-1.4;
-                if(u is >=89 and <=112)walk=Math.Min(walk,Math.Abs(v-40.35)-.92);
-                for(int side=-1;side<=1;side+=2)
-                    walk=Math.Min(walk,Math.Abs(u-100-8*side-.32*Math.Sin(v*.72))-.93);
-                return 16*Math.Min(road,Math.Min(market,walk));
+                road=Math.Min(road,market);
+                if(v<=25)road=Math.Min(road,CourtPath(u,v));
+                for(int n=92;n<=108;n+=8)
+                {
+                    road=Math.Min(road,Street(n,20.25,25,.91));
+                    road=Math.Min(road,Street(n,34,36,.85));
+                }
+                for(int n=88;n<=112;n+=8)road=Math.Min(road,Street(n,24,36,.76));
+                road=Math.Min(road,Row(36,87,116));
+                road=Math.Min(road,Math.Min(Street(96,36,40.35),Street(104,36,40.35)));
+                road=Math.Min(road,Math.Min(Street(100,36,42,1.3),Row(40.35,89,111,.93)));
             }
-            double square=Math.Sqrt(Math.Pow((u-44)/1.8,2)+Math.Pow(v-25,2))-3.2;
-            double spur=Math.Max(Math.Abs(u-64)-.75,Math.Max(9.8-v,v-36));
-            if(v<16 && u>55)
+            if(u>=150.5)
             {
-                spur=Math.Min(spur,Math.Max(Math.Abs(v-10.4)-.75,Math.Abs(u-63.2)-1.4));
-                spur=Math.Min(spur,Math.Max(Math.Abs(v-14)-.61,63-u));
+                double terrace=Math.Sqrt(Math.Pow((u-168)/1.9,2)+Math.Pow(v-25,2))-4.3;
+                road=Math.Min(Math.Max(road,u-190),terrace);
+                road=Math.Min(road,CourtPath(u,v));
+                road=Math.Min(road,Street(168,14,36,1.03));
+                for(int n=156;n<=180;n+=8)road=Math.Min(road,Street(n,20,25,.94));
             }
-            if(v>30)spur=Math.Min(spur,Math.Max(Math.Abs(v-36)-.64,63-u));
-            // Between the facades the quay alleys continue to the main road.
-            if(v<25)
-                for(int n=32;n<=48;n+=8)
-                    spur=Math.Min(spur,Math.Abs(u-n)-.74);
-            for(int n=36;n<=52;n+=8)
-                spur=Math.Min(spur,Math.Abs(u-n)-.92);
-            return Math.Min(road,Math.Min(square,spur))*16;
+            return road*16;
         }
         double lane=Math.Min(Math.Abs(u-13.1-.39*Math.Cos(v*.7)),Math.Abs(u-18.7-.41*Math.Sin(v*.71)))-.85;
         double porch=Math.Min(Math.Abs(u-8),Math.Abs(u-24))-1.18;
@@ -148,7 +156,9 @@ internal sealed partial class VelisArt
             side=Math.Min(side,Math.Min(Math.Abs(offset+4),Math.Abs(offset-4))-.72);
         }
         if(x>150)side=Math.Min(side,Math.Abs(x-centre)-1.04);
-        double street=Math.Min(Math.Max(porch,v-29.8),Math.Max(side,v-crosswalk));
+        if(x<55)side=Math.Min(Math.Abs(x-32),Math.Min(Math.Abs(x-40),Math.Abs(x-48)))-.72;
+        double door=south?Math.Max(porch,Math.Max(34-v,v-36)):Math.Max(porch,v-29.8);
+        double street=Math.Min(door,Math.Max(side,v-crosswalk));
         double square=Math.Sqrt(Math.Pow((x-centre)*.63,2)+Math.Pow(v-39.4,2))-2.12;
         return Math.Min(square,Math.Min(street,Math.Min(lane,behind)));
     }
@@ -212,29 +222,61 @@ internal sealed partial class VelisArt
                 }
             }
         }
-        if(top+h>Province.SouthEdge*Tile-16)Coastline(left,top);
+        if(top+h>40*Tile || top<9*Tile || left+w>=185*Tile)Coastline(left,top);
     }
 
     private void Coastline(int left,int top)
     {
-        // Trim once in the cached ground chunk, down to individual pixels.
-        // Transition through dry sand, wet sand, foam and shallow water.
+        // Use the entire bank, including the harbour and the two new capes.
+        // On steep slopes measure across the contour rather than down a column.
         for(int i=0;i<w;i++)
         {
-            int x=left+i,edge=Byways.Edge(x)-top;
-            if(edge>=h+24)continue;
-            for(int j=Math.Max(0,edge);j<h;j++)pixels[j*w+i]=0;
-            if(Byways.Edge(x)<=(Province.SouthEdge+.5)*Tile || edge<=0)continue;
-            int width=Math.Clamp(9+Math.Abs(Byways.Edge(x-2)-Byways.Edge(x+2))/2,9,22);
-            int tilt=(int)Math.Round(1.7*Math.Sin(x*.23)+1.2*Math.Cos(.59*x));
-            int dune=width+3+tilt;
-            Bar(i,edge-dune,1,dune,0xb6cf62);
-            Bar(i,edge-dune+2,1,dune-2,0xf6d589);
-            Bar(i,edge-width+2,1,width-2,0xf1bc6e);
-            Bar(i,edge-5,1,3,0xd78e55);
-            Bar(i,edge-3,1,2,0xc5f5ca);
-            Bar(i,edge-1,1,1,0x6fd4b4);
-            if(x%31==1 || x%37==0)Bar(i,edge-7,1,1,Cream);
+            int x=left+i;
+            if(x<5*Tile-8 || x>192*Tile+8)continue;
+            int north=ValleyCoast.North(x),south=ValleyCoast.South(x);
+            int dy=Math.Max(0,Math.Min(h,north-top));
+            for(int j=0;j<dy;j++)pixels[j*w+i]=0;
+            for(int j=Math.Max(0,south-top);j<h;j++)pixels[j*w+i]=0;
+            int slopeTop=Math.Abs(ValleyCoast.North(x+2)-ValleyCoast.North(x-2));
+            int slopeBottom=Math.Abs(ValleyCoast.South(x+2)-ValleyCoast.South(x-2));
+            bool lake=x<72*Tile;
+            void Edge(int boundary,int delta,bool upper)
+            {
+                double gradient=Math.Sqrt(1+delta*delta/16d);
+                int reach=Math.Min(64,(int)(gradient*15+2));
+                int sign=upper?1:-1;
+                for(int k=-reach;k<=reach;k++)
+                {
+                    int j=boundary-top+sign*k;
+                    if((uint)j>=(uint)h)continue;
+                    double d=k/gradient;
+                    if(Math.Abs(d)>14)continue;
+                    int y=top+j;
+                    double wash=1.1*Math.Sin(x*.15+y*.11)+.7*Math.Cos(x*.28-y*.36);
+                    int c;
+                    if(d<0)
+                    {
+                        if(d< -9+wash)continue;
+                        c=d switch {< -6=>0x35b9ae,< -4=>0x52cdb7,< -2=>0x81daba,_=>0xbff5d0};
+                    }
+                    else
+                    {
+                        if(d>11+wash)continue;
+                        c=d switch {<1=>0x905043,<3=>0xc47a44,<5=>0xe3a159,<7=>0xf2bc73,
+                            _=>d<9+wash?0xffdb91:0xb6cf62};
+                        if(k>4 && (x+y*11)%67==1)c=Cream;
+                    }
+                    pixels[j*w+i]=c|unchecked((int)0xff000000);
+                }
+            }
+            if(!lake && north>=top-65)Edge(north,slopeTop,true);
+            if(south<=top+h+65)Edge(south,slopeBottom,false);
+            if(x>=192*Tile-1)
+            {
+                int reach=192*Tile+8-x;
+                for(int j=Math.Max(0,north-top);j<=Math.Min(h-1,south-top);j++)
+                    Bar(i,j,1,1,reach switch{<1=>Wood,<3=>0xd99254,<6=>0xf2bc73,_=>0xffdb91});
+            }
         }
     }
     internal void Ring()

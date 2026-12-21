@@ -178,6 +178,26 @@ internal sealed partial class VelisArt
         }
     }
 
+    internal void RiverMouth(int shore,int col,int row)
+    {
+        River(shore);
+        // Follow the pixel shoreline instead of ending each strip of river
+        // at the last rectangular tile. The sea beneath is animated separately.
+        for(int i=0;i<16;i++)
+        {
+            int edge=Engine.Byways.Edge(col*16+i-8)-row*16+8;
+            for(int j=Math.Max(0,edge);j<16;j++)pixels[j*16+i]=0;
+            for(int j=Math.Max(0,edge-10);j<Math.Min(16,edge);j++)
+            {
+                int bank=shore==0?i:shore==1?15-i:16;
+                if(bank>10)continue;
+                int taper=(10+j-edge)*2;
+                if(bank+taper<3)continue;
+                Bar(i,j,1,1,bank+taper<6?0xB5EED0:bank+taper<10?0x43BFB2:0x2BA6A4);
+            }
+        }
+    }
+
     internal void Rampart()
     {
         Bar(0,0,16,16,Ink);

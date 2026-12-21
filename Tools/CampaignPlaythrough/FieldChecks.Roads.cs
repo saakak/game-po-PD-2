@@ -47,11 +47,13 @@ internal sealed partial class FieldChecks
             var target=f.Enemy.Position;
             // Use the advertised sidestep instead of holding a readied shield
             // outside sword range. A close sword strike also clears the read.
-            if((f.ShotRead || f.CounterRead && (f.AttackProblem!=null || f.State.Hp<=f.Enemy.EffectiveDamage)) &&
+            if(f.HealAmount>0 && f.State.Hp*2<f.State.MaxHealth && f.HealAmount>f.Enemy.EffectiveDamage)
+                KeyPress(Key.T);
+            else if((f.ShotRead || f.CounterRead && (f.AttackProblem!=null || f.State.Hp<=f.Enemy.EffectiveDamage)) &&
                 f.TrialDodge() is {} step) Tile(step);
             else if(State.Name=="Крюкарь" && f.Landing.HasValue && (f.Player.X==target.X || Math.Abs(target.X-f.Player.X)>2))
                 { KeyPress(Key.Q);Tile(target); }
-            else if(State.Name=="Мечник" && !f.CounterRead && f.Marked(f.Player) && f.State.Strike==f.Player &&
+            else if(State.Name=="Мечник" && f.CounterDamage>0 && f.Marked(f.Player) && f.State.Strike==f.Player &&
                     (f.AttackProblem!=null || turn%2==0 || f.State.Hp<=f.Enemy.EffectiveDamage)) KeyPress(Key.Q);
             else if(f.AttackProblem==null)Tile(target);
             else

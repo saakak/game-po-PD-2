@@ -49,16 +49,27 @@ public partial class MainWindow
             Say("Восставший повержен. У колокола лежат вещи дозора.");
             if(story.Has("watch.taken") && !story.Has("watch.paid") && !story.Has("watch.badge"))
                 Choice("Осмотреть вещи и забрать жетон",()=>{
-                    if(story.CollectBadge()) FinishAction("Жетон найден. Вернись в гильдию.");
+                    if(story.CollectBadge()) FinishAction("Жетон дозора получен");
                 });
             if(story.Name=="Друид" && story.BearHp<=0) Say("Перед тренировкой дай Морошу отдохнуть дома.");
             else Choice("Повторить бой • без наград и затрат энергии",StartFight);
             Back();return;
         }
-        Say("Уровень 2 · Восставший бьёт вблизи. Возьми оружие. Расход после победы — 25 энергии. Шипы ранят первого, кто на них ступит.");
-        if(!story.Has("awake")) Say("Сначала пройди испытание Эйры.");
-        else if(story.Energy<25 || story.Name=="Друид" && story.BearHp<=0) Say("Перед вылазкой отдохни в своей постели.");
-        else Choice("Войти в пещеру",StartFight);
+        string? blocked=!story.Has("awake")?"Пройди урок Эйры у колодца.":
+            story.Name=="Друид" && story.BearHp<=0?"Морош ранен. Отдохните дома.":
+            story.Energy<25?"Нужно 25 энергии. Отдохни дома.":null;
+        if(blocked!=null)Say(blocked);
+        if(blocked==null)
+        {
+            Say(story.Name switch
+            {
+                "Друид"=>"Морош уже рядом. Шагни в сторону, чтобы бить мимо него.",
+                "Крюкарь"=>"Восставший стоит за шипами. Стяни его крюком, как у Эйры.",
+                _=>"Подойди к Восставшему. На замахе подними щит и ударь в ответ."
+            });
+            Say("Ур. 2   ·   Стартового оружия хватит. После победы выйди через арку.");
+        }
+        if(blocked==null)Choice("Войти в пещеру   ·   −25 энергии за победу",StartFight);
         Back();
     }
     private void StartFight()
@@ -69,30 +80,81 @@ public partial class MainWindow
         DrawFight();
     }
 
+    private bool Resolving(CaveEncounter room)=>turnMotion is {} motion && motion.Owner==room &&
+        !room.Won && motion.Age<motion.ReadyAt;
+    private void ShowDressing(CaveEncounter? f)
+    {
+        int amount=f?.HealAmount??story.TravelHeal;
+        int hp=f?.State.Hp??story.JourneyHealth;
+        int max=f?.State.MaxHealth??story.BattleHealth;
+        bool shown=f?.State.Practice!=true && hp>0 && hp<max;
+        DressingButton.Visibility=shown?Visibility.Visible:Visibility.Collapsed;
+        FoeBox.Margin=new Thickness(0,shown?39:0,0,0);
+        if(!shown)return;
+        DressingButton.IsEnabled=amount>0;
+        bool danger=f is {Won:false};
+        string life=danger?"":$"{hp}/{max}   ·   ";
+        DressingButton.Content=life+(amount>0?$"T   +{amount}"+(danger?"  ·  ход":""):"Бинт ×0");
+        DressingButton.ToolTip=amount>0?
+            $"Перевязка  +{amount} здоровья. "+(danger?"Займёт ход. ":"")+"Новый бинт после победы или сна.":
+            "Бинт использован. Победи в бою или выспись.";
+    }
+
+    private void Dressing_Click(object sender,RoutedEventArgs e)
+    {
+        if(Shade.IsVisible || !DressingButton.IsEnabled || fight==null && !DressingButton.IsVisible)return;
+        if(fight is {} f)
+        {
+            if(Resolving(f) || f.Won && turnMotion is {} last && last.Age<last.ReadyAt)return;
+            bool inCombat=!f.Won;
+            var origin=TurnOrigin.Capture(f);
+            if(!f.DressWound())return;
+            if(inCombat)
+            {
+                ResolveAction(true,origin);
+                return;
+            }
+            turnMotion=null;
+            DrawFight();
+        }
+        else
+        {
+            int amount=story.TravelHeal;
+            if(!story.DressOnRoad())return;
+            RefreshWorldReadout();
+            Tell($"Перевязка   ·   +{amount} здоровья");
+        }
+        gameAudio.PlayCue("heal");
+        SaveJourney();
+    }
+
     private void BattleSkill_Click(object sender,RoutedEventArgs e)
     {
-        if(fight is not {} f)return;
+        if(fight is not {} f || Resolving(f))return;
         var origin=TurnOrigin.Capture(f);
-        ResolveAction(f.Ability(),origin);
+        bool aiming=f.Aiming;
+        bool spent=f.Ability();
+        ResolveAction(spent,origin,aiming!=f.Aiming);
     }
     private void BattleMastery_Click(object sender,RoutedEventArgs e)
     {
-        if(fight is not {Won:false} f || story.MasterRank==0)return;
+        if(fight is not {Won:false} f || story.MasterRank==0 || Resolving(f))return;
         f.AimMastery();
         DrawFight();
     }
     private void SelectCell(Point point)
     {
-        if(fight is not {State.Hp:>0} f)return;
+        if(fight is not {State.Hp:>0} f || Resolving(f))return;
         var cell=Aim(point);
         if(AimClearedRoom(cell))return;
         f.Inspect(cell);
         var origin=TurnOrigin.Capture(f);
         ResolveAction(f.Select(cell),origin);
     }
-    private void ResolveAction(bool spent,TurnOrigin origin)
+    private void ResolveAction(bool spent,TurnOrigin origin,bool changedAim=false)
     {
         var f=fight!;
+        if(f.State.BellCave)patrolErrorUntil=spent || changedAim?0:Environment.TickCount64+2200;
         if(spent)
         {
             var motion=turnMotion=new TurnMotion(f,origin,turnMotion);
@@ -100,8 +162,15 @@ public partial class MainWindow
             // strike must never replace a cast, the companion or a sprung trap.
             float Pan(int x)=>Math.Clamp((x-f.Player.X)*.085f,-.35f,.35f);
             float side=Pan(motion.Focus.GridX);
-            gameAudio.PlayCue(f.Sound,0,-side);
-            if(f.Executed!=null)
+            if(motion.Chime is {} chime)SoundChime(chime,Pan(chime.Centre.X),motion.Contact);
+            else gameAudio.PlayCue(f.Sound,0,-side);
+            if(motion.Pulses.Length>0)
+            {
+                var pulse=motion.Pulses[0];
+                SoundLegend(f.Relic!,motion.PulseAt(pulse),Pan(pulse.At.X));
+            }
+            if(motion.Caught>=0)gameAudio.PlayCue("bell-catch",motion.ReplyAt(motion.Caught)+38,0,.83f);
+            if(f.Executed!=null || f.Sound=="hook")
             {
                 // Each E clip carries the weapon or movement. Add just the
                 // material impact at contact, including the bear's charge.
@@ -120,7 +189,7 @@ public partial class MainWindow
                 float gain=i==0?1f:.78f;
                 gameAudio.PlayCue(reply.Cue,delay,from,gain*(reply.Result==StrikeResult.Hit?.74f:.39f));
                 gameAudio.PlayCue(reply.ImpactCue,delay+88,Pan(reply.At.X),gain);
-                if(reply.Counter>0)gameAudio.PlayCue("counter",delay+219,from,gain*.85f);
+                if(reply.Counter>0)gameAudio.PlayCue("counter",motion.CounterAt(i),from,gain*.85f);
             }
             if(f.State.Hp<=0)
             {
@@ -130,7 +199,16 @@ public partial class MainWindow
                 gameAudio.PlayCue("death",motion.LastHeroHit+62);
             }
             else if(f.ClearedThisTurn) { gameAudio.Calm();gameAudio.PlayCue("gate",motion.KillAt+175); }
-            else if(f.WindingUp && f.Result==StrikeResult.None) gameAudio.PlayCue("intent",193);
+            else if(f.Signature!=0)
+            {
+                int delay=Math.Max(motion.ReadyAt,motion.ThreatAt);
+                gameAudio.PlayCue(f.Signature switch
+                {
+                    CaveEncounter.Horns=>"QWE_TitanEye",CaveEncounter.Crown=>"EEE_AbyssGaze",
+                    CaveEncounter.Fangs=>"QEE_LavaSeal",_=>"WWW_VoidSphere"
+                },delay,Pan(f.Leader.GridX),.42f);
+            }
+            else if(f.WindingUp && f.Result==StrikeResult.None) gameAudio.PlayCue("intent",motion.ThreatAt);
             SaveJourney();
         }
         DrawFight();
@@ -165,9 +243,11 @@ public partial class MainWindow
             else if(previous.Trip is {} trip) ExcursionPayout(trip);
             else if(previous.Trial!=null) SealLanding(previous.State.Seal);
             else if(previous.InMine) MineLanding(previous.State.MineDepth,previous.State.Practice);
-            else Tell(story.CollectBadge() ? "Жетон дозора получен. Вернись в гильдию." : "Пещера зачищена.");
+            else Tell(story.CollectBadge() ? "Жетон дозора получен   ·   Теперь к Вельту" : "Пещера зачищена.");
         }
-        else Tell(lost ? "Поражение. Попробуй снова у входа." :
+        else Tell(previous.State.BellCave && !previous.State.Practice && story.Name=="Друид" && story.BearHp<=0 ?
+            (lost?"Поражение. ":"")+"Морош ранен. Выспись дома, чтобы вернуться в бой." :
+            lost ? "Поражение. Попробуй снова у входа." :
             previous.Dungeon!=null ? "Ты у входа. Пройденные залы сохранены, новая плата не нужна." :
             previous.Trip!=null ? "Ты вышел из боя. До конца дня за повторный вход доплаты нет." :
             previous.Trial!=null ? "Ты у входа. За повторный бой энергия не спишется." :
@@ -200,6 +280,7 @@ public partial class MainWindow
         walkingToAction=InClearedWalk(f);
         UseButton.Visibility=f.Won && !f.CanExit && !f.CanLoot ? Visibility.Collapsed : Visibility.Visible;
         UseButton.Content=f.CanLoot?"F · Сундук":f.Won ? f.InMine && !f.IsKeeper || f.Dungeon is {} room && f.State.Floor<story.RoomCount(room) ? "F · В проход":"F · Выйти" : "Отступить";
+        UseButton.Tag=f.CanLoot?HudArt.Chest:f.Won?HudArt.Steps:null;
         UseButton.IsEnabled=!f.Won || f.CanExit || f.CanLoot;
         string payout=f.State.Practice ? "Тренировка завершена." : "Победа · 120 опыта, 65 м., бляха и лом.";
         if(f.Trip is {} trip)payout=$"Врата открыты   ·   +{trip.Xp} опыта и {trip.Purse} м. у выхода.";
@@ -209,12 +290,12 @@ public partial class MainWindow
             var pay=Chronicle.ChamberReward(f.State.MineDepth);
             payout=$"Победа · {pay.Xp} опыта, {pay.Coins} м., кварц и шелуха.";
         }
-        StatusLine.Text=f.Won ? payout+(f.CanExit ? " Нажми F у врат." : $" Подойди {f.GateDirection}.") : f.Feedback;
+        StatusLine.Text=f.Won ? payout : f.Feedback;
         if(f.Dungeon!=null && f.Won)
         {
-            var loot=f.State.ChestTaken?f.ChestSummary:f.CanLoot?"F · Открыть сундук.":"Сундук можно забрать до выхода.";
-            StatusLine.Text=f.CanLoot && f.CanExit?"F · Сундук. Для выхода нажми на арку.":
-                loot+(f.CanExit?"   F · Пройти через врата.":$"   Иди {f.GateDirection}.");
+            StatusLine.Text=f.State.ChestTaken?f.ChestSummary:
+                f.CanLoot && f.CanExit?"F откроет сундук. Щелчок по арке выведет из зала.":
+                f.CanLoot?"Можно уйти без добычи.":"Нажми на сундук, чтобы забрать добычу до выхода.";
         }
         if(walkingToAction)
         {
@@ -222,7 +303,6 @@ public partial class MainWindow
             if(f.CanExit || f.CanLoot)
             {
                 UseButton.Content=f.CanLoot?"F · Забрать":"F · Пройти";
-                StatusLine.Text+="   F · Завершить подход и "+(f.CanLoot?"забрать добычу.":"пройти.");
             }
         }
         if(f.State.Hp<=0)
@@ -237,12 +317,17 @@ public partial class MainWindow
     }
     private void PaintFightFrame(CaveEncounter f)
     {
+        // A hidden or not-yet-arranged viewport can report zero size.
+        // Wait for layout before drawing the 12-pixel insets of a tell.
+        if(Cell<14)return;
         if(walkingToAction && !InClearedWalk(f))
         {
             DrawFight();
             return;
         }
         RefreshTacticalCards(f);
+        ShowChime(f);
+        ShowPatrolAction(f);
         if(f.State.Hp<=0)
         {
             FirstSteps.Visibility=Visibility.Collapsed;

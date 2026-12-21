@@ -7,13 +7,29 @@ namespace LabyrinthOfAncients.Engine;
 // depend on this hero's seed and actual victories.
 internal static class Byways
 {
-    internal const int South=65, Cross=55;
+    internal const int South=78, Cross=55, CoastCross=60;
+    // The presence of this flag is deliberate. Older saves (including heroes
+    // standing on a footbridge) keep all of their existing crossings.
+    internal const string Storm="fords.storm";
     internal const int Copper=84, Rune=118;
     internal static readonly Landmark[] Posts=[
         new("Долина",82,27,"copper.ford","Переправа · Медный тракт"),
         new("Долина",120,27,"rune.ford","Переправа · Дорога рун")
     ];
     internal static readonly Landmark Trader=new("Долина",80,26,"wanderer","Сайра · Дорожная лавка");
+
+    internal static readonly CoastTrail[] Coasts=[
+        new(Copper,new("Долина",88,59,"copper.fire","Медный маяк"),
+            new("Долина",75,70,"copper.crate","Груз с соляной баржи"),"Железо","Янтарь"),
+        new(Rune,new("Долина",115,59,"rune.fire","Рунный маяк"),
+            new("Долина",139,70,"rune.crate","Сундук смолокура"),"Кожа","Кварц")
+    ];
+    internal static CoastTrail Coast(int c)=>c==Copper?Coasts[0]:Coasts[1];
+    internal static bool Footpaths(Chronicle s,int c)=>!s.Has(Storm) || s.Has(Coast(c).Beacon.Id) || Open(s,c);
+    internal static bool Lowered(Chronicle s,int c,int row)=>row switch
+    {
+        CoastCross=>true,14 or 36=>Footpaths(s,c),25=>Open(s,c),_=>false
+    };
 
     internal static readonly RoadDungeon[] Sites=[
         new(new("Долина",75,12,"lockhouse","Старая плотина"),BiomeType.ForgottenCatacombs,SealRoom.Stone,4,22,
@@ -82,6 +98,7 @@ internal static class Byways
     };
     internal static bool Blocked(Chronicle s,int x,int y)
     {
+        if(y is 14 or 36 && Channel(x) is >0 and var c)return !Footpaths(s,c);
         if(y is not (11 or 33 or 51))return false;
         foreach(var d in Sites)if(d.Solid(x,y))return Active(s,d.Id);
         return false;
@@ -94,29 +111,33 @@ internal static class Byways
     // tested by moving feet. The tile envelope is deliberately conservative.
     private const int Unit=VelisQuarter.Tile, Base=(Province.SouthEdge*2+1)*Unit/2;
     private static readonly int[] Shore=Profile();
-    private static int[] Profile()
+    private static readonly int[] PreviousShore=Profile(true);
+    private static int[] Profile(bool previous=false)
     {
         int[] pixels=new int[148*Unit];
         for(int i=0;i<pixels.Length;i++)
         {
             double x=(i+.5)/Unit;
-            double distance=x<100?Math.Min(x-57.5,83.5-x):Math.Min(x-119.5,147.5-x);
+            double distance=x<100?Math.Min(x-57.5,(previous?83.5:92.5)-x):
+                Math.Min(x-(previous?119.5:108.5),147.5-x);
             double swell=1.1*Math.Sin(x*1.1)+.52*Math.Cos(x*2.7)+.09*Math.Sin(x*13);
-            double rise=distance<=0?0:(19+swell)*(1-Math.Exp(-distance*.36));
-            pixels[i]=Math.Min(South*Unit,Base+(int)Math.Round(rise*Unit));
+            double rise=distance<=0?0:((previous?19:31)+swell)*(1-Math.Exp(-distance*.36));
+            // The tidal inlets meet the actual quay at row 41.5. The old
+            // southern border at row 45.5 is submerged here.
+            if(!previous && x is >=86 and <=115 && distance>=0)
+            {
+                double acc=Math.Clamp(distance/6.5,0,1);
+                rise=-3.82+(rise+3.82)*acc*(2-acc);
+            }
+            pixels[i]=Math.Min((previous?65:South)*Unit,Base+(int)Math.Round(rise*Unit));
         }
         return pixels;
     }
     internal static int Edge(int px)=>(uint)px<(uint)Shore.Length?Shore[px]:Base;
-    internal static int Bank(int x)=>x is >=58 and <=83 or >=120 and <=147?
-        (Math.Max(Edge(x*Unit-6),Math.Max(Edge(x*Unit),Edge(x*Unit+6)))+Unit/2-1)/Unit:Province.SouthEdge;
-    internal static bool Inland(double x,double y)
-    {
-        if(y<45.12)return true;
-        int px=(int)Math.Round(x*Unit);
-        int limit=Math.Min(Edge(px),Math.Min(Edge(px-4),Edge(px+4)));
-        return y*Unit+VelisQuarter.FeetPixels+1<limit;
-    }
+    internal static int Bank(int x)=>x is >=58 and <=92 or >=109 and <=147?Bank(x,Shore):Province.SouthEdge;
+    private static int Bank(int x,int[] pixels)=>
+        (Math.Max(pixels[x*Unit-6],Math.Max(pixels[x*Unit],pixels[x*Unit+6]))+Unit/2-1)/Unit;
+    internal static bool Inland(double x,double y)=>ValleyCoast.Dry(x,y);
     internal static bool Extension(int x,int y)=>y>Province.SouthEdge && y<=Bank(x);
     internal static bool IsRiver(int x)=>x is >=68 and <=72 or >=131 and <=136;
     internal static double Lane(double x,double y)
@@ -129,7 +150,18 @@ internal static class Byways
         double banks=Math.Max(edge-.78,Math.Max(36-y,y-Cross));
         double bridge=Math.Max(Math.Abs(y-Cross)-.63,Math.Max(a-x,x-b));
         double turn=Math.Max(Math.Abs(x-(b-2))-.63,Math.Max(52-y,y-Cross));
-        return Math.Min(banks,Math.Min(bridge,turn));
+        double original=Math.Min(banks,Math.Min(bridge,turn));
+        // A path down each bank joins the tidal crossing, then a smaller
+        // trail leads out to the wreck. The rivers themselves remain water.
+        double side=west?87:116,outer=west?80:123;
+        double curve=.48*Math.Sin(Math.PI*(y-36)/12);
+        double legs=Math.Max(Math.Min(Math.Abs(x-side-curve),Math.Abs(x-outer+curve))-.74,Math.Max(36-y,y-CoastCross));
+        double span=Math.Max(Math.Abs(y-CoastCross)-.64,Math.Max(Math.Min(side,outer)-x,x-Math.Max(side,outer)));
+        double pier=west?75:139,start=west?58:Cross;
+        double bendToSea=west?Math.Clamp((y-start)/8,0,1)*5:0;
+        double end=Math.Max(Math.Abs(x-pier-(west?5-bendToSea:0)-.44*Math.Sin((y-start)*.55))-.65,
+            Math.Max(start-y,y-70));
+        return Math.Min(original,Math.Min(Math.Min(legs,span),end));
     }
 
     internal static bool TryTile(int x,int y,out char tile)
@@ -139,7 +171,7 @@ internal static class Byways
         if(y>Province.SouthEdge && !Extension(x,y))return false;
         if(Channel(x)!=0)
         {
-            tile=y is 14 or 36?'b':'~';
+            tile=y is 14 or 36 or CoastCross?'b':'~';
             return true;
         }
         if(y is >=10 and <=14 or >=32 and <=36 or >=50 and <=54)
@@ -151,11 +183,21 @@ internal static class Byways
                 }
         if(y>=36 && Bank(x)>Province.SouthEdge && !IsRiver(x))
         {
+            // Leave Tarva's pier, store, lighthouse and orchard intact.
+            if(x is >=86 and <=115 && y<42)return false;
+            if(y is 58 or 69)
+                foreach(var coast in Coasts)
+                    if(y==58 && coast.Beacon.X==x || y==69 && coast.Cargo.X==x){tile='#';return true;}
             double dist=Lane(x,y);
             if(dist<1.1){tile=dist<=0?'=':'.';return true;}
-            if(y>Province.SouthEdge)
+            if(y>Province.SouthEdge || x is >=86 and <=115 && y>=42)
             {
-                if(y<Bank(x)-2 && y is not (>=55 and <=58) && (x*37+y*97+x*y)%17<3)tile='t';
+                // Growing trees on old beaches could strand a returning hero.
+                int old=Bank(x,PreviousShore);
+                bool landing=y is >=60 and <=63 && x is >=81 and <=89 or >=114 and <=122;
+                bool cove=y is >=69 and <=73 && (Math.Abs(x-75)<=2 || Math.Abs(x-139)<=2);
+                if(!landing && !cove && y<Bank(x)-2 && (y<old-2 || y>old) && y is not (>=55 and <=61 or >=68 and <=71)
+                    && (x*37+y*97+x*y)%17<3)tile='t';
                 return true;
             }
         }
@@ -174,7 +216,36 @@ internal static class Byways
     }
 }
 
+internal sealed record CoastTrail(int Channel,Landmark Beacon,Landmark Cargo,string First,string Second)
+{
+    internal bool Lit(Chronicle s)=>s.Has(Beacon.Id);
+    internal bool Looted(Chronicle s)=>s.Has(Cargo.Id);
+
+    // Travelling along the public causeway is enough. An unattended
+    // route should never stop to open a dialogue or take the cargo.
+    internal bool Light(Chronicle s)
+    {
+        if(s.Region!=Beacon.Region || s.Battle!=null || Lit(s))return false;
+        int x=WorldNavigation.Cell(s.X),y=WorldNavigation.Cell(s.Y);
+        return (y==Byways.CoastCross && Byways.Channel(x)==Channel || Trail.Nearby(s,Beacon)) &&
+            s.Flags.Add(Beacon.Id);
+    }
+    internal bool Take(Chronicle s,string item)
+    {
+        if(item!=First && item!=Second || !Trail.Nearby(s,Cargo) || !s.Flags.Add(Cargo.Id))return false;
+        s.Add(item);
+        return true;
+    }
+}
+
 public sealed partial class Chronicle
 {
+    internal static Chronicle NewJourney(string name,int cap,JourneyDifficulty difficulty,bool showcase)
+    {
+        var hero=new Chronicle{Name=name,Cap=cap,Difficulty=difficulty};
+        hero.ShortTrip=showcase;
+        if(!showcase)hero.Flags.Add(Byways.Storm);
+        return hero;
+    }
     internal IEnumerable<RoadDungeon> Routes=>RoadDungeon.KnownRoutes.Where(d=>Byways.Active(this,d.Id));
 }

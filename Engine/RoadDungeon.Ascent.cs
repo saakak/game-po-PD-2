@@ -23,6 +23,8 @@ internal sealed partial record RoadDungeon
         if(number<1 || number>Count(difficulty))throw new ArgumentOutOfRangeException(nameof(number));
         int i=SourceFloor(number,difficulty);
         var hall=Rooms[i-1];
+        if(Tower && number>=25 && difficulty!=JourneyDifficulty.Easy)
+            return hall with {Hint=hall.Hint+" Фаза II · Ромбы повторяют прошлый удар."};
         if(Tower || difficulty!=JourneyDifficulty.Hard || number is not (2 or 4))return hall;
         bool near=number==2;
         var kind=(Biome,near) switch

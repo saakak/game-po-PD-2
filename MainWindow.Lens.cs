@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Controls;
 using LabyrinthOfAncients.Engine;
 
 namespace LabyrinthOfAncients;
@@ -23,6 +24,16 @@ public partial class MainWindow
     {
         if(!activeJourney || WorldFrame.ActualHeight<=0)return;
         bool combat=fight!=null;
+        // Explore edge to edge. In combat reserve both rows for controls
+        // so the entire tactical grid is clickable even at the smallest size.
+        int span=combat?1:3;
+        if(Grid.GetRowSpan(WorldFrame)!=span)
+        {
+            Grid.SetRowSpan(WorldFrame,span);
+            Grid.SetRow(WorldFrame,combat?1:0);
+            Journey.UpdateLayout();
+            cursor=Mouse.GetPosition(Field);
+        }
         if(followed!=fight)
         {
             followed=fight;

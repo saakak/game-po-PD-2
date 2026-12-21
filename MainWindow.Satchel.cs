@@ -85,8 +85,10 @@ public partial class MainWindow
                 yield return new(g.Name,Pocket.Трофеи,g.Name,StockIcon(g.Name),g.Use,story.Get(g.Name),StockGrade(g));
                 continue;
             }
-            string sale=story.Sale(g)>0?$"\nМира   ·   {Chronicle.Money(story.Sale(g))} за шт.":"";
-            yield return new(g.Name,Pocket.Сырьё,g.Name,StockIcon(g.Name),g.Use+sale,story.Get(g.Name),
+            string use=g.Name==Chronicle.Starleaf
+                ?$"Свежие ×{story.FreshLeaves}   ·   Сушёные ×{story.Get(g.Name)-story.FreshLeaves}\nДля чернил нужен один свежий. Для настоев и рун подойдут любые."
+                :g.Use;
+            yield return new(g.Name,Pocket.Сырьё,g.Name,StockIcon(g.Name),use,story.Get(g.Name),
                 StockGrade(g));
         }
         foreach(var s in Chronicle.IslandStock.Where(g=>g.Name!="Лимонник" && story.Get(g.Name)>0))

@@ -32,6 +32,16 @@ internal sealed partial class FieldChecks
         Test(series.Complete && State.Points==spare,"mouse + keyboard, pending confirmation");
     }
 
+    private void SkillLayout(string name)
+    {
+        w.UpdateLayout();
+        var viewport=(ScrollViewer)w.FindName("SheetScroll");
+        var back=Options.Children.OfType<Button>().Single(b=>b.Content is TextBlock t && t.Text.StartsWith("Вернуться"));
+        var rect=back.TransformToAncestor(viewport).TransformBounds(new Rect(back.RenderSize));
+        Test(viewport.ScrollableHeight<1 && rect.Bottom<=viewport.ActualHeight+.5 && back.IsEnabled,
+            $"visible return {name} {w.Width}×{w.Height}, scroll {viewport.ScrollableHeight}");
+    }
+
     private void TrainingGames()
     {
         foreach(string role in new[]{"Мечник","Друид","Крюкарь"})
@@ -58,11 +68,18 @@ internal sealed partial class FieldChecks
             KeyPress(Key.F);Go("Гильдия");Pick("Сдать жетон");Back();
             int spare=State.Points,energy=State.Energy;
             Test(spare>0 && energy<100,"natural study point and energy cost");
-            KeyPress(Key.K);Pick("Освоить через");Pick("Упражнение   ·   "+State.HeroDiscipline);
+            w.Width=w.MinWidth;w.Height=w.MinHeight;w.UpdateLayout();
+            KeyPress(Key.K);SkillLayout("основы "+role);
+            if(role=="Друид")Shot("hud-skills");
+            Tab("Тактика");SkillLayout("тактика "+role);
+            Tab("Путешествия");SkillLayout("путешествия "+role);
+            Tab("Основы");Pick("Освоить через");Pick("Упражнение   ·   "+State.HeroDiscipline);
             KeyPress(Key.Escape);
             Test(State.Points==spare && get("drill")==null,"exit exercise no spend");
             Pick("Упражнение   ·   "+State.HeroDiscipline);
             PlaySeries("lesson-"+role);Pick("Освоить   ·   ");
+            SkillLayout("результат "+role);
+            if(role=="Друид")Shot("hud-practice");
             Test(State.Points==spare-1 && State.TechniqueRank==1 && State.Energy==energy+5,"one point and energy "+role);
             Back();Reload();Test(State.BearId==pet && State.TechniqueRank==1,"practised skill stored");
             // Prepared late-game ranks only for testing five inputs and the two other tabs.
@@ -72,6 +89,19 @@ internal sealed partial class FieldChecks
             Tab("Путешествия");
             for(int n=0;n<4;n++){Pick("Способ   ·   С упражнением");Pick("Улучшить   ·   Сбор");Pick("Освоить через");}
             Pick("Упражнение   ·   Сбор");PlaySeries(role=="Крюкарь"?"lesson-five":null);Pick("Освоить   ·   ");
+            SkillLayout("мастер "+role);
+            if(role=="Крюкарь")
+            {
+                Shot("hud-branches");
+                int coins=State.Coins;
+                foreach(string skill in new[]{"Торг","Следопыт","Привал"})
+                {
+                    Pick("Упражнение   ·   "+skill);
+                    PlaySeries("lesson-"+skill);
+                    Pick("Освоить   ·   ");
+                    Test(State.Get(skill)==1 && State.Coins==coins,"practice props stay off ledger "+skill);
+                }
+            }
             Test(State.MasterRank==1 && State.Get("Сбор")==5,"tactical and travel tabs "+role);
             Back();Exit();
         }

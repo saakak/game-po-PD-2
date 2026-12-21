@@ -7,6 +7,8 @@ internal sealed partial class VelisArt
         0 => (12,9), 1 => (24,18), 2 => (31,27), _ => (39,35)
     };
 
+    internal static int BearStep(int frame)=>(frame%8) switch {1 or 2 or 3=>1,5 or 6 or 7=>2,_=>0};
+
     internal void Morosh(int stage,int pose)
     {
         if(stage==0)

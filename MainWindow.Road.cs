@@ -9,14 +9,41 @@ public partial class MainWindow
 {
     private ProgressBar? coachTrip;
     private long coachStart;
+    private (PostHouse From,PostHouse To)? ParcelRide()
+    {
+        if(!story.Overland || story.Road!=null || !story.Has("parcel.taken") || story.Has("parcel.paid") ||
+            story.Tracking.Length!=0 || story.Investigating || story.Service!=null)return null;
+        bool signed=story.Has("parcel.signed");
+        if(signed ? story.X>=55 || story.HoursOpen==0 : story.X is <86 or >=116)return null;
+        var origin=PostHouse.Stops[signed?0:1];
+        var target=PostHouse.Stops[signed?1:0];
+        return story.FareProblem(origin,target)==null ? (origin,target):null;
+    }
+    private void OfferParcelRide(Landmark? target)
+    {
+        if(target?.Id is not ("forge" or "courier") || ParcelRide() is not {} ride)return;
+        var (from,to)=ride;
+        string city=to.Town=="Тарва"?"Тарву":to.Town;
+        var b=PriceTag(Choice($"К станции   ·   Повозка в {city}   ·   {from.HoursTo(to)} ч в игре",()=>Approach(from.Id)),
+            from.FareTo(to),HudArt.Map);
+        b.ToolTip="Идти до станции. Оплата после выбора билета.";
+    }
+
     private void AtStation(PostHouse station)
     {
-        Say("Конь ускорит ход за городом. Повозка доставит на другую станцию.");
+        Say(showing?"В показе оставлены короткие переходы.":"Сначала пройди тракт пешком или верхом. Затем можно ездить на повозке.");
         CurrencyCard("Кошелёк",story.Coins);
         if(story.Hired) Say($"Конь ждёт за заставой. Осталось {story.Get("mount")-story.Minutes} игровых минут.");
         else PriceTag(Choice("Нанять коня   ·   5 игровых часов",()=>{
             if(story.Hire(station)) FinishAction("Конь ждёт за городом. Выходи по дороге пешком, дальше поедешь верхом.");
         },story.Coins>=story.Rental),story.Rental,HudArt.Steps);
+        foreach(var next in PostHouse.Stops.Where(t=>Math.Abs(t.X-station.X) is >0 and <85))
+        {
+            string target=NextOnFoot(next.Id);
+            string label=target=="door"?"Открыть заставу":target=="eastgate"?"К вратам Ирдена   ·   нужен D":
+                (story.Hired?"Верхом":"Пешком")+"   ·   "+next.Town+(showing?"":story.Hired?"   ·   ≈ 4 мин":"   ·   ≈ 5 мин");
+            Illustrated(Choice(label,()=>Approach(target)),HudArt.Steps);
+        }
         foreach(var stop in PostHouse.Stops.Where(p=>p!=station))
         {
             var reason=story.CoachProblem(station,stop);

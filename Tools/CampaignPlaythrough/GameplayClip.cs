@@ -24,10 +24,12 @@ internal static class GameplayClip
     {
         bool descent=scenario=="descent-clip",mastery=scenario=="mastery-clip",skills=scenario=="skills-clip",
              roads=scenario=="roads-clip",craft=scenario=="craft-clip",lake=scenario=="lake-clip",
-             groups=scenario=="groups-clip",tower=scenario=="tower-clip";
-        int captureSeconds=descent || roads || craft || groups || tower?120:64;
+             groups=scenario=="groups-clip",tower=scenario=="tower-clip",mentor=scenario=="mentor-clip";
+        int captureSeconds=descent || roads || craft || groups || tower || mentor?120:64;
         const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
-        const int width=1280,height=720,fps=25;
+        // Use the compact HUD for the close-up battle reel.
+        int width=scenario=="legends-clip"?1120:1280,height=scenario=="legends-clip"?688:720;
+        const int fps=25;
         object? Call(string method,params object?[] values)=>typeof(MainWindow).GetMethod(method,flags)!.Invoke(w,values);
         object? Get(string name)=>typeof(MainWindow).GetField(name,flags)!.GetValue(w);
         var mix=(GameAudio)Get("gameAudio")!;
@@ -44,7 +46,7 @@ internal static class GameplayClip
         using var video=Process.Start(info)!;
         using var sink=video.StandardInput.BaseStream;
         var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
-        const int frameBytes=width*height*4;
+        int frameBytes=width*height*4;
         // Raw frames are several megabytes. Keep pipe back pressure off the
         // UI thread, cap memory and return every frame after the writer is done.
         using var queue=new BlockingCollection<(byte[] Pixels,int Repeat)>(5);
@@ -145,6 +147,14 @@ internal static class GameplayClip
             KeyPress(Key.F,1.3);
             Check("gate");
         }
+        // Enter the first prepared room before recording. The character
+        // chooser and cold WPF layout are not part of this combat clip.
+        if(scenario=="legends-clip")
+        {
+            Call("Campaign_Click",null,new RoutedEventArgs());
+            w.UpdateLayout();
+            PrepareLegend("Друид","abysmal",SealRoom.Prism,s=>{s.EnemyHp=128;s.Hp-=24;});
+        }
         Wait(.9);
         mix.BeginCapture(captureSeconds);
         RecordFrame();
@@ -163,8 +173,9 @@ internal static class GameplayClip
         try
         {
             if(descent) RecordDescent(w,mix,Wait,Beat);
+            else if(scenario=="legends-clip") Legends();
             else if(groups) GroupTrip();
-            else if(craft || lake) CraftTrip();
+            else if(craft || lake || mentor) CraftTrip();
             else if(roads || tower) RoadTrip();
             else if(skills) SkillGuide();
             else if(mastery) Mastery();
@@ -211,6 +222,90 @@ internal static class GameplayClip
                 if(k!="CAST")Example(kind,k);
             foreach(var spell in Enum.GetValues<OracleSpell>())Example(HeroClass.AbyssOracle,"CAST",spell);
             Wait(.85);
+        }
+
+        // Seven reproducible campaign positions. Change only the starting
+        // snapshot between shots, never the active turn or animation clock.
+        CaveEncounter PrepareLegend(string role,string weapon,SealRoom room,Action<CaveState> arrange)
+        {
+            var h=new Chronicle{Name=role,Region="Долина",Rank=3,Experience=800,Minutes=638};
+            h.Flags.UnionWith(["awake","door","cub.fed","pass."+room]);
+            h.Add(h.Mastery);
+            var p=Outfitting.Find(weapon)!;
+            h.Bag.Add(new Gear{Name=p.NameFor(h),Blueprint=p.Id,Slot=p.Slot,Power=p.Power,
+                Quality=GearQuality.Legendary,Worn=true});
+            var state=room==SealRoom.None?new CaveEncounter(h,3).State:new CaveEncounter(h,seal:room).State;
+            state.Player=new(4,6);
+            state.Enemy=new(5,6);
+            state.Cub=null;
+            state.TrapArmed=false;
+            state.Turn=4;
+            arrange(state);
+            Beat(role+" · "+p.Title);
+            typeof(MainWindow).GetField("cursor",flags)!.SetValue(w,new Point(-32,-32));
+            Call("Begin",h);
+            Wait(1.13);
+            return Fight();
+        }
+        void Legends()
+        {
+            void Evade(CaveEncounter f,double delay=1.5)
+            {
+                if(f.Signature==0 || f.SafeStep(f.Steps()) is not {} p)throw new Exception("No special tell");
+                Click(p,delay);
+                if(f.Result!=StrikeResult.Miss || !f.ChimeReady)throw new Exception("Miss not caught");
+            }
+            void ShowPulse(CaveEncounter f,string cue)
+            {
+                if(f.Pulses.Count==0)throw new Exception("Missing power "+f.Relic);
+                Check(cue);
+            }
+            var duel=Fight();
+            Wait(1.25);
+            Click(duel.Leader.Position,1.9);
+            Evade(duel);
+            KeyPress(Key.R,.62);
+            typeof(MainWindow).GetField("cursor",flags)!.SetValue(w,Call("Arena",duel.Leader.Position));
+            Wait(1.22);
+            Click(duel.Leader.Position,1.66);
+            ShowPulse(duel,"heal");
+            duel=PrepareLegend("Крюкарь","watchfire",SealRoom.Ember,s=>s.EnemyHp=140);
+            Click(duel.Leader.Position,1.7);
+            Evade(duel,1.87);ShowPulse(duel,"fire");
+            duel=PrepareLegend("Мечник","vigil",SealRoom.Stone,s=>{s.Hp=6;s.EnemyHp=128;});
+            Click(duel.Leader.Position,1.76);
+            if(duel.Signature==0)throw new Exception("No horns");
+            Click(duel.Leader.Position,1.8);ShowPulse(duel,"QQE_MoltenArmor");
+            if(duel.State.Hp!=1)throw new Exception("Vow");
+            Click(duel.Leader.Position,1.2);
+            duel=PrepareLegend("Мечник","moonbow",SealRoom.Ancient,s=>{s.Player=new(1,6);s.EnemyHp=173;});
+            Click(new(3,6),2.13);
+            if(!duel.MoonReady || duel.Signature==0)throw new Exception("Moon reach");
+            Click(duel.Leader.Position,1.72);ShowPulse(duel,"frost");
+            duel=PrepareLegend("Крюкарь","brand",SealRoom.None,s=>{
+                s.WeaponMemory=new("brand",2);
+                s.Player=new(2,6);s.Enemy=new(6,6);
+                s.Guards![0].At=new(6,7);s.Guards[1].At=new(7,6);
+            });
+            typeof(MainWindow).GetField("cursor",flags)!.SetValue(w,Call("Arena",duel.Leader.Position));
+            Wait(1.15);
+            Click(duel.Leader.Position,1.72);ShowPulse(duel,"forge-3");
+            if(duel.Pulses.Count!=3)throw new Exception("Brand area");
+            duel=PrepareLegend("Мечник","zenith",SealRoom.None,s=>{
+                s.Strike=s.Player;s.StrikePattern=2;
+                s.Guards![0].At=new(8,6);s.Guards[1].At=new(6,8);
+            });
+            KeyPress(Key.Q,1.54);
+            Click(duel.Leader.Position,1.75);ShowPulse(duel,"WEE_HeavenlyWrath");
+            if(duel.Pulses.Count<2)throw new Exception("Starfall");
+            duel=PrepareLegend("Друид","redsky",SealRoom.Ancient,s=>{
+                s.EnemyHp=50;s.Player=new(2,6);s.Cub=new(3,7);
+            });
+            Click(duel.Leader.Position,2.1);ShowPulse(duel,"critical");
+            if(!duel.Won || Fight()!=duel)throw new Exception("Manual exit");
+            foreach(string cue in new[]{"QWE_TitanEye","EEE_AbyssGaze","QEE_LavaSeal","WWW_VoidSphere",
+                "bell-catch","bell-strike","gate"})Check(cue);
+            Beat("Все семь эффектов и четыре замаха прошли через микшер");
         }
 
         // Separate showcase saves with a learned action, using the existing
@@ -313,6 +408,62 @@ internal static class GameplayClip
                 }
                 Wait(pause);
             }
+            if(mentor)
+            {
+                // Three fresh slots in a new QA directory. Record the real
+                // training actions and elapsed movement, including a retry.
+                Wait(.84);
+                foreach(string role in new[]{"Мечник","Друид","Крюкарь"})
+                {
+                    Beat("Кампания · "+role);
+                    Call("Campaign_Click",null,new RoutedEventArgs());Wait(.97);
+                    Pick(role,1.12);
+                    var hero=(Chronicle)Get("story")!;
+                    if(hero.Name!=role || hero.Has("awake") || hero.Region!="Дом" || hero.Level!=1)
+                        throw new Exception("Expected a fresh hero");
+                    if(role=="Друид")
+                    {
+                        Call("Approach","training");Arrive(.83);
+                        Pick("Покормить Мороша",.56);
+                    }
+                    Call("Approach","street");Arrive(.7);
+                    Call("Approach","mentor");Arrive(1.05);
+                    Beat("Эйра · "+hero.Technique);
+                    Pick("Начать урок",1.24);
+                    if(role=="Мечник")
+                    {
+                        KeyPress(Key.D1,1.08);KeyPress(Key.D1,1.48);KeyPress(Key.R,.64);
+                        KeyPress(Key.D1,1.34);KeyPress(Key.Q,2.1);
+                        Check("guard");Check("shield");Check("counter");
+                    }
+                    else if(role=="Друид")
+                    {
+                        KeyPress(Key.Q,1.45);KeyPress(Key.D1,2.1);
+                        Check("claw");Check("thorn");
+                    }
+                    else
+                    {
+                        KeyPress(Key.Q,.88);KeyPress(Key.D1,1.11);
+                        KeyPress(Key.D2,1.11);KeyPress(Key.D3,2.1);
+                        Check("hook");Check("trap");
+                    }
+                    if(!hero.Has("awake") || hero.Rank!=1 || hero.Get(hero.Technique)!=1 || hero.Battle!=null)
+                        throw new Exception("Lesson incomplete · "+role);
+                    Beat("Ранг E · "+hero.Technique);
+                    if(role=="Крюкарь")
+                    {
+                        Pick("Иду к доске",.12);Arrive(1.36);
+                        Pick("Принять заказ",1.41);
+                        if(!hero.Has("watch.taken"))throw new Exception("First contract unavailable");
+                    }
+                    else
+                    {
+                        KeyPress(Key.Escape,.46);KeyPress(Key.Escape,.32);
+                        Pick("Сохранить и выйти",.52);
+                    }
+                }
+                return;
+            }
             void Tap(double x,double y,double pause=.4)
             {
                 var point=(Point)Call("Screen",x,y)!;
@@ -325,10 +476,10 @@ internal static class GameplayClip
             void TimeHammer()
             {
                 var rhythm=(ForgeBeat)Get("rhythm")!;
-                for(int beat=0; beat<3; beat++)
+                for(int beat=0; beat<ForgeBeat.Required; beat++)
                 {
                     var clock=Stopwatch.StartNew();
-                    while((double)Get("rhythmElapsed")!<(beat+.484)*rhythm.Period)
+                    while((double)Get("rhythmElapsed")!<(beat+(rhythm.Cooling?1-rhythm.Target:rhythm.Target)-.02)*rhythm.Period)
                     {
                         Wait(.012);
                         if(clock.Elapsed.TotalSeconds>5)throw new Exception("Beat clock stalled");
@@ -417,7 +568,7 @@ internal static class GameplayClip
             Beat("Дорога к Торну");
             Call("Approach","forge");Arrive(1.15);Pick("Открыть кузницу",1.3);
             Beat("Обычный клинок");
-            Pick("Ковать вручную",.08);TimeHammer();
+            Pick("Ковать вручную",.08);TimeHammer();Pick("Купить железо",.7);
             Beat("Воронёный сплав");
             Pick("Книга кузнеца");Pick("Оружие",.94);Pick("Воронёный сплав",1.18);Pick("Ковать вручную",.08);
             TimeHammer();
@@ -597,7 +748,7 @@ internal static class GameplayClip
                 for(int n=0;n<65 && !duel.Won;n++)
                 {
                     int turn=duel.State.Turn;
-                    AscentPilot.Turn(state,duel,c=>Click(c,1.13),()=>KeyPress(Key.Q,.6),()=>KeyPress(Key.E,.55));
+                    AscentPilot.Turn(state,duel,c=>Click(c,1.13),()=>KeyPress(Key.Q,.6),()=>KeyPress(Key.E,.55),()=>KeyPress(Key.T,.55));
                     if(duel.State.Turn!=turn+1 || duel.State.Hp<=0)throw new Exception($"Failed turn {turn}");
                 }
                 if(!duel.Won)throw new Exception("Guardian still alive");

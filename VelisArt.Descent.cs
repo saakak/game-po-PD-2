@@ -31,7 +31,7 @@ internal sealed partial class VelisArt
         if(key.StartsWith("foe-"))
         {
             var kind=(EnemyType)int.Parse(key.AsSpan(4));
-            if(kind==EnemyType.GraveWalker) return Draw(30,25,a=>a.Walker(pose>=3));
+            if(kind==EnemyType.GraveWalker) return Draw(30,25,a=>a.Walker(pose));
             return Draw(32,28,a=>a.Denizen(kind,pose));
         }
         if(key.StartsWith("chief-"))
@@ -59,7 +59,8 @@ internal sealed partial class VelisArt
             }
             return;
         }
-        Actor(key=="party-0"?"Мечник":"Друид",pose<3?pose:0);
+        Actor(key=="party-0"?"Мечник":"Друид",pose<3?pose:0,descentPose:pose);
+        if(key=="party-0")return;
         if(key=="party-1")
         {
             Ray(24,20,2,-14,Ink,3);Ray(25,20,2,-14,Ochre);
@@ -115,121 +116,95 @@ internal sealed partial class VelisArt
 
     private void Denizen(EnemyType kind,int pose)
     {
-        bool bow=kind is EnemyType.ChthonicArcher or EnemyType.HaloArcher;
-        bool caster=kind is EnemyType.OssuaryCaller or EnemyType.CinderMage or EnemyType.TartarusPriest or EnemyType.DuskSeraph;
-        bool ember=kind is EnemyType.EmberImp or EnemyType.CinderMage or EnemyType.IronReaver or EnemyType.LavaGolem;
-        bool angel=kind is EnemyType.FallenSentinel or EnemyType.HaloArcher or EnemyType.TartarusPriest or EnemyType.StoneColossus or EnemyType.DuskSeraph;
-        int cloth=angel?SeaShade:ember?Brick:bow?Wood:caster?Cornflower:Granite;
-        int light=angel?Chalk:ember?0xb34a37:bow?Ochre:caster?Lupine:0xb4a6a6;
-        int eye=angel?0x8bfaf6:ember?Sun:caster?0xe9a3ff:0xffbc5b;
-        int hand=pose==3?9:pose==4?20:16;
-        if(kind==EnemyType.BusinessCreep) {Actor("grocer",pose%3);Box(18,16,12,10,Ochre);Bar(22,17,3,7,Cream);return;}
-        if(kind==EnemyType.GorgonSnake)
+        switch(kind)
         {
-            Oval(14,23,11,4,Abyss);Oval(14,22,10,3,Leaf);
-            Ray(12,21,5,-12,Abyss,6);Ray(13,21,5,-12,Lime,3);
-            Box(13,6,14,9,Leaf);Bar(21,8,3,3,Honey);Bar(23,13,8,1,Roof);return;
+            case EnemyType.Highwayman: case EnemyType.Poacher:
+                Outlaw(kind==EnemyType.Poacher,pose); break;
+            case EnemyType.ChthonicArcher: case EnemyType.HaloArcher:
+                Marksman(kind==EnemyType.HaloArcher,pose); break;
+            case EnemyType.CursedKnight: case EnemyType.BoneHoplite: case EnemyType.FallenSentinel:
+                Legionary(kind,pose); break;
+            case EnemyType.OssuaryCaller: case EnemyType.CinderMage:
+            case EnemyType.TartarusPriest: case EnemyType.DuskSeraph:
+                Magus(kind,pose); break;
+            case EnemyType.MineWarden: case EnemyType.IronReaver:
+                Breaker(kind==EnemyType.IronReaver,pose); break;
+            case EnemyType.LavaGolem: case EnemyType.StoneColossus:
+                Titan(kind==EnemyType.LavaGolem,pose); break;
+            case EnemyType.GorgonSnake: Viper(pose); break;
+            case EnemyType.ShadowHound: Hound(13,13,pose); break;
+            case EnemyType.EchoWraith: Spirit(pose); break;
+            case EnemyType.EmberImp: Fireling(pose); break;
+            case EnemyType.BusinessCreep: Smuggler(pose); break;
+            case EnemyType.GraveWalker: Walker(pose); break;
+            default: throw new ArgumentOutOfRangeException(nameof(kind));
         }
-        if(kind==EnemyType.ShadowHound) {Hound(13,13,pose);return;}
-        if(kind==EnemyType.EchoWraith)
-        {
-            for(int j=-11;j<=11;j++)
-            {
-                int r=9-Math.Abs(j)*3/4;
-                Bar(15-r,j+14,2*r+1,1,Granite);Bar(16-r,j+14,2*r-1,1,Lupine);
-                Bar(16-r,j+14,r,1,SeaLight);
-            }
-            Box(10,11,12,6,Abyss);Bar(12,13,2,2,Cream);Bar(18,13,2,2,Cream);
-            return;
-        }
-        if(angel || kind==EnemyType.EmberImp)
-        {
-            for(int s=-1;s<2;s+=2)
-            for(int k=0;k<4;k++)
-            {
-                Ray(14+s*7,16+k,s*(7-k),-10+k*2,Granite,3);
-                Ray(15+s*7,16+k,s*(7-k),-10+k*2,angel?Chalk:Roof,2);
-            }
-        }
-        bool heavy=kind is EnemyType.LavaGolem or EnemyType.StoneColossus;
-        if(heavy)
-        {
-            Box(4,6,23,18,cloth);Bar(6,7,19,4,light);
-            for(int i=0;i<2;i++) { Box(i*20,11,11,15,Granite);Bar(2+20*i,12,7,4,light);Bar(3+20*i,17,2,6,eye); }
-            Box(10,10,11,6,Abyss);Bar(12,12,7,2,eye);
-            Ray(11,16,4,5,eye);Ray(19,16,-4,5,eye);
-            Box(8,22,7,6,cloth);Box(16,22,7,6,cloth);
-            return;
-        }
-        Hood(15,11,cloth,light,eye,pose);
-        if(angel) {Oval(15,3,9,3,Ochre);Oval(15,2,8,2,Cream);Oval(15,2,5,1,Turquoise);}
-        if(kind is EnemyType.BoneHoplite or EnemyType.CursedKnight or EnemyType.FallenSentinel)
-        {
-            Box(5,8,21,5,cloth);Bar(7,9,17,1,light);
-            Box(12,1,6,12,light);Bar(14,2,2,9,Honey);
-            Box(2,13,11,12,cloth);Bar(3,14,9,2,light);Bar(6,14,2,9,Honey);
-            Ray(25,24,1,-20,Abyss,3);Ray(26,23,1,-19,Oak);Box(25,2,5,8,light);
-            if(kind==EnemyType.CursedKnight) {Ray(14,1,-7,4,Brick,4);Bar(5,4,11,2,Roof);}
-        }
-        else if(bow)
-        {
-            Ray(23,6,6,9,Ink,2);Ray(23,24,6,-9,Ink,2);
-            Ray(24,6,6,9,Honey);Ray(24,24,6,-9,Honey);
-            Bar(23,7,1,17,Chalk);Bar(18,15,13,1,Chalk);
-        }
-        else if(caster)
-        {
-            Box(24,8,3,18,Ochre);Oval(25,hand-7,5,5,Ink);Oval(25,hand-8,4,4,eye);
-            Bar(24,hand-10,2,3,Cream);
-        }
-        else if(kind is EnemyType.MineWarden or EnemyType.IronReaver)
-        {
-            Box(5,4,21,6,Stone);Box(12,3,7,7,Honey);Bar(14,4,3,3,Cream);
-            Ray(21,23,5,-16,Wood,3);Box(20,5,12,kind==EnemyType.IronReaver?10:4,Stone);
-            Bar(21,6,10,2,Chalk);
-        }
-        else if(ember) {Ray(8,7,-4,-6,Brick,3);Ray(20,7,4,-6,Brick,3);}
     }
 
-    private void Hound(int x,int y,int step)
+    private void Hound(int x,int y,int pose)
     {
-        Box(x-9,y+3,17,9,Granite);Bar(x-7,y+9,4,5,Ink);Bar(x+3,y+8+(step&1),4,5,Ink);
-        Ray(x-9,y+3,-4,-4,Granite,3);
-        Box(x-3,y-6,14,14,Granite);Bar(x-2,y-9,3,5,Abyss);Bar(x+7,y-9,3,5,Abyss);
-        Bar(x-1,y-2,3,2,Sun);Bar(x+6,y-2,3,2,Sun);Box(x+1,y+1,8,5,Slate);Bar(x+4,y+1,3,2,Abyss);
-        Bar(x+2,y+5,2,2,Chalk);Bar(x+7,y+5,2,2,Chalk);
+        bool wind=pose==3,hit=pose==4;
+        int u=x+(hit?1:0),v=y+(wind?2:0);
+        for(int i=0;i<4;i++)
+        {
+            int k=u-9+i%2*12+i/2*4;
+            int lift=pose==1+i%2?2:0;
+            Box(k,y+6-lift,5,8,SteelDeep,Abyss);
+            Bar(k+1,y+11-lift,4,2,SteelMid);Bar(k+3,y+11-lift,2,1,SteelFlash);
+        }
+        Stamp(u-13,v-6,[
+            "...00................",
+            "..0310...............",
+            ".03210......000000...",
+            "032100....012332210..",
+            "0211000000123222210..",
+            "01122233223322212110.",
+            ".0123322222111111110.",
+            "..012222111111111110.",
+            "...0111101111111110..",
+            "...0112111111212110..",
+            "....01111001111110...",
+            ".....0010..000000...."],[Abyss,SteelDeep,SteelMid,0x927c9f]);
+        Ray(u-1,v+2,5,7,Wine,3);Ray(u,v+2,5,7,Ruby);
+        WolfMuzzle(u+6,v-3,pose,SteelDeep,SteelMid,Sun);
+        Emblem(u+5,v+6,Sun);
+    }
+
+    private void WolfMuzzle(int x,int y,int pose,int fur,int edge,int eye)
+    {
+        Stamp(x-8,y-7,[
+            ".00..........00.",
+            ".030........030.",
+            ".03300000000330.",
+            ".02112232221120.",
+            "..0123322222110.",
+            ".012322111122210",
+            ".012100011000110",
+            "0121005500055010",
+            "0122100500050010",
+            ".01110133333110.",
+            ".01102321111230.",
+            "..0101110000110.",
+            "...00140111040..",
+            ".....01002010...",
+            "......000000...."],[Abyss,fur,edge,0xb7a3a5,Cream,eye]);
+        if(pose is 3 or 4)
+        {
+            Bar(x-3,y+5,9,3,Abyss);Bar(x-2,y+7,7,1,Wine);
+            for(int i=-2;i<=4;i+=6)Bar(x+i,y+5,1,2,Gleam);
+            Bar(x,y+6,3,1,Ruby);
+        }
     }
 
     private void Overlord(BossType boss,int pose)
     {
-        if(boss==BossType.Cerberus)
+        switch(boss)
         {
-            Hound(7,19,pose);Hound(24,19,pose);Hound(16,14,pose);
-            Box(12,22,15,5,Brick);Box(16,21,7,7,Honey);return;
+            case BossType.AbyssMinotaur: BullKeeper(pose);break;
+            case BossType.Cerberus: KennelKeeper(pose);break;
+            case BossType.GorgonEuryale: CoilKeeper(pose);break;
+            case BossType.ChronosTimeWeaver: TimeKeeper(pose);break;
+            default: throw new ArgumentOutOfRangeException(nameof(boss));
         }
-        bool bull=boss==BossType.AbyssMinotaur,gorgon=boss==BossType.GorgonEuryale;
-        int trim=bull?Roof:gorgon?Leaf:Cornflower;
-        for(int i=0;i<2;i++)
-        {
-            Box(4+i*21,17,11,13,Granite);Box(4+i*21,22,11,4,Honey);
-            Box(11+i*10,27,9,8,Abyss);
-            if(bull)
-            {
-                int x=5+i*28;
-                Box(x,2,4,13,Chalk);Box(5+i*20,10,12,6,Honey);
-            }
-            else if(gorgon)
-            {
-                for(int j=0;j<3;j++)
-                {
-                    int x=2+i*25+j*4;
-                    Box(x,2+2*j,5,17,Leaf);Bar(x+1,3+j*2,2,2,Sun);
-                }
-            }
-            else {Oval(6+i*27,10,6,7,Honey);Oval(6+i*27,10,4,5,Ink);Bar(6+i*27,6,1,5,Chalk);}
-        }
-        Hood(19,14,trim,bull?Ochre:gorgon?Lime:Lupine,Sun,pose);
-        if(bull){Box(13,15,13,7,Oak);Oval(19,21,4,3,Honey);Oval(19,21,2,2,Ink);}
-        else {Box(11,4,17,4,Honey);Box(16,1,7,8,Turquoise);}
     }
 }

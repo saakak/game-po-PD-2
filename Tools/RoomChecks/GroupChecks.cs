@@ -36,8 +36,50 @@ internal static class GroupChecks
         catch(InvalidDataException){}
     }
 
+    private static void RangeAndAid()
+    {
+        var h=Team("Мечник");
+        var room=h.Battle!;
+        room.Guards![0].Hp=room.Guards[1].Hp=0;
+        var f=new CaveEncounter(h);
+        var archer=f.Leader;
+        int hp=f.State.Hp;
+        Check(CaveEncounter.Shoots(archer) && !f.DressWound() && !h.DressingSpent && f.State.Turn==0,
+            "full health does not spend the dressing");
+        Check(f.Select(new(2,6)) && f.State.Strike==f.Player && f.Replies.Count==0 && archer.Position==new GridPosition(6,6),
+            "bow winds up four squares away");
+        Check(f.Ability() && f.Replies.Count==1 && f.Replies[0].Counter==0 && f.State.Hp<hp &&
+            f.State.Strike==null && f.State.GuardSpent,"ranged shot blocked but no sword at range");
+        int hurt=f.State.Hp;
+        h=Reload(h);f=new(h);
+        int heal=f.HealAmount,turn=f.State.Turn;
+        Check(heal==hp-hurt && f.DressWound() && f.State.Turn==turn+1 &&
+            f.State.Hp==hp && !f.State.GuardSpent && f.State.Strike==f.Player,"use reload turn to bandage");
+        Check(f.Ability() && !f.DressWound() && h.DressingSpent,"single charge");
+        hurt=f.State.Hp;
+        h.Battle=null;
+        h=Reload(h);
+        Check(h.JourneyHealth==hurt && !h.DressOnRoad(),"retreat and reload preserve spent dressing and wounds");
+        f=h.Descend(RoadDungeon.All[0])!;
+        Check(f.State.Hp==hurt && f.HealAmount==0,"no refresh on re-entry");
+        h.Battle=null;
+        h.Rest();
+        Check(h.JourneyHealth==h.BattleHealth && !h.DressingSpent && !h.DressOnRoad(),"sleep");
+        h=Team("Мечник");
+        room=h.Battle!;
+        room.Guards![0].Hp=room.Guards[1].Hp=0;
+        room.Player=new(5,6);
+        f=new(h);
+        Check(f.Ability() && f.Replies.Count==0 && f.State.Strike==f.Player &&
+            Math.Abs(f.Leader.GridX-5)+Math.Abs(f.Leader.GridY-6)==2,"backstep without instant hit");
+        Check(f.Ability() && f.Replies[0].Counter==0 && f.State.Hp<hp,"close shot committed");
+        h.Battle=null;
+        Check(h.DressOnRoad() && !Reload(h).DressOnRoad(),"road dressing saved");
+    }
+
     internal static void Run()
     {
+        RangeAndAid();
         var hero=Team("Мечник");
         var room=hero.Battle!;
         room.Player=new(3,6);
@@ -50,9 +92,16 @@ internal static class GroupChecks
         var block=hit.TotalGuardLoss;
         Check(hit.MarkCount(hit.Player)==3 && block>0,"all marked");
         int health=hit.State.Hp;
+        int counter=hit.CounterAgainst(hit.Foes[1]);
         Check(hit.Ability() && hit.Replies.Count==3 && hit.Replies.All(h=>h.Result==StrikeResult.Block) &&
-            health-hit.State.Hp==block && hit.Replies.Sum(r=>r.Counter)==3*hit.CounterDamage,"three independent blocks");
-        Check(hit.Foes.Select(e=>e.CurrentHp).SequenceEqual(new CaveEncounter(Reload(copy)).Foes.Select(e=>e.CurrentHp)),"three saved counters");
+            health-hit.State.Hp==block && counter>0 && hit.Replies[0].Counter==0 &&
+            hit.Replies.Skip(1).All(r=>r.Counter==counter),"block all, counter only adjacent blows");
+        Check(hit.Foes.Select(e=>e.CurrentHp).SequenceEqual(new CaveEncounter(Reload(copy)).Foes.Select(e=>e.CurrentHp)),"saved counters");
+        var tired=new CaveEncounter(Reload(copy));
+        int second=tired.TotalGuardLoss;
+        Check(tired.State.GuardSpent && second>block && tired.Ability() &&
+            tired.Replies.All(r=>r.Counter==0) && health-tired.State.Hp==block+second,"no repeat Q through save");
+        Check(tired.Select(new(2,7)) && !tired.State.GuardSpent,"movement readies shield");
         var dodge=new CaveEncounter(Reload(hero));
         Check(dodge.Select(new(2,7)) && dodge.State.Hp==health && dodge.Replies.Count==3 &&
             dodge.Replies.All(r=>r.Result==StrikeResult.Miss),"dodge all three");
@@ -145,6 +194,6 @@ internal static class GroupChecks
         RejectSave(s=>s.Guards![1].Kind=EnemyType.EchoWraith);
         RejectSave(s=>s.Guards=[]);
         RejectSave(s=>s.Guards![0]=null!);
-        Console.WriteLine("Groups: 3 blocks, 3 dodges, lethal damage, clear lane, target-specific Q/E, occupied push, companion, per-actor reload, partial gates, legacy solo and 8 malformed saves passed.");
+        Console.WriteLine("Groups: ranged windups, retreat, aid, guard fatigue, 3 blocks, 3 dodges, lethal damage, clear lane, target-specific Q/E, occupied push, companion, per-actor reload, partial gates, legacy solo and 8 malformed saves passed.");
     }
 }

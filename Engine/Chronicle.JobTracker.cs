@@ -44,14 +44,15 @@ public sealed partial class Chronicle
             case "kindness":
             case "greens":
                 bool herb=n.Key=="greens";
-                string material=herb?"Звездолист":"Ягоды";
+                string material=herb && FreshLeaves==0?"Свежий звездолист":herb?Starleaf:"Ягоды";
+                int have=herb?InkLeaves:Get("Ягоды");
                 var plant=Trail.Shrubs.Where(p=>!Picked(p) && (!herb || Quality(p)==2 || Get("Сбор")>=3))
                     .MinBy(p=>Math.Abs(p.X-X)+Math.Abs(p.Y-Y));
                 if(plant!=null)
-                    return (plant.Id,$"{material} {Get(material)}/2   ·   {plant.Title}. Собери урожай.");
+                    return (plant.Id,$"{plant.Title}   ·   {material}. Для заказа {have}/2.");
                 if(herb && Name=="Друид")return ("home","Выращивай звездолист на грядке дома. Ещё можно дождаться нового урожая на тракте.");
-                if(herb && MarketDay && HoursOpen==1 && Coins>=Offer(Goods.Single(c=>c.Name=="Звездолист")))
-                    return ("grocer","Купи звездолист на ярмарке у Миры или отдохни до нового урожая.");
+                if(herb && FreshLeaves>0 && MarketDay && HoursOpen==1 && Coins>=Offer(Goods.Single(c=>c.Name==Starleaf)))
+                    return ("grocer","Докупи один лист у Миры или переночуй до нового урожая.");
                 return ("home","Сегодня эти кусты пусты. Переночуй дома, чтобы собрать новый урожай.");
         }
         return (n.Board,n.Request);

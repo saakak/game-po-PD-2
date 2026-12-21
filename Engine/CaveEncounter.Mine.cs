@@ -61,6 +61,17 @@ internal sealed partial class CaveEncounter
     private int NextPattern()
     {
         if(State.Strike is not { } target) return 0;
+        int regular=RegularPattern(target);
+        // Keep a full ordinary tell between signature attacks. On the exact
+        // halfway hit the keeper still uses its familiar phase transition.
+        if(!Resonating || Leader.CurrentHp>=(int)(Leader.EffectiveMaxHp/2) ||
+            State.StrikePattern>=Horns || State.Echo?.Pattern>=Horns)return regular;
+        int pattern=SignatureFor(State.Seal,Chamber?.Boss??BossType.None);
+        return pattern!=0 && HasEscape(target,pattern)?pattern:regular;
+    }
+
+    private int RegularPattern(GridPosition target)
+    {
         if(State.TowerDuel)
         {
             // Advance once per published threat. Walking, aiming and a free
@@ -96,7 +107,8 @@ internal sealed partial class CaveEncounter
             return Trip.Id switch
             {
                 EncounterId.Festival=>Math.Abs(target.X-Leader.GridX)>Math.Abs(target.Y-Leader.GridY)?2:1,
-                EncounterId.Lookout=>Math.Abs(target.X-Leader.GridX)>Math.Abs(target.Y-Leader.GridY)?6:7,
+                EncounterId.CopperThieves=>Math.Abs(target.X-Leader.GridX)>Math.Abs(target.Y-Leader.GridY)?2:1,
+                EncounterId.Lookout or EncounterId.Windwatch or EncounterId.RuneThieves=>Math.Abs(target.X-Leader.GridX)>Math.Abs(target.Y-Leader.GridY)?6:7,
                 EncounterId.Postern=>Resonating?5:3,
                 EncounterId.Challenge=>TrialPattern(target),
                 _=>0
@@ -107,11 +119,19 @@ internal sealed partial class CaveEncounter
     }
     private bool InPattern(GridPosition cell,GridPosition target,EnemyBase foe,int pattern)
     {
+        if(Shoots(foe) && !Grid.ClearSegment(foe.WorldX,foe.WorldY,cell.X,cell.Y))return false;
         if(cell==target) return true;
         if(pattern==0 || cell==foe.Position ||
             !Grid.IsInBounds(cell.X,cell.Y) || !Grid.Tiles[cell.X,cell.Y].IsWalkable) return false;
         int dx=Math.Abs(cell.X-target.X),dy=Math.Abs(cell.Y-target.Y);
         if((Trial!=null || Trip!=null || Dungeon!=null) && !Grid.ClearSegment(target.X,target.Y,cell.X,cell.Y)) return false;
+        return PatternOffset(dx,dy,pattern);
+    }
+
+    // Incoming and reflected strikes use the same local coordinates.
+    internal static bool PatternOffset(int dx,int dy,int pattern)
+    {
+        if(dx==0 && dy==0)return true;
         return pattern switch
         {
             1=>dy==0 && dx==1,
@@ -122,6 +142,10 @@ internal sealed partial class CaveEncounter
             6=>dy==0 && dx<=2,
             7=>dx==0 && dy<=2,
             8=>dx*dy==0 && dx+dy<=2,
+            Horns=>dx<=2 && (dy==0 || dx==2 && dy<=2),
+            Crown=>Math.Max(dx,dy)==2,
+            Fangs=>dx is 0 or 2 && dy<=1,
+            Hourglass=>dy==2 && dx<=2 || dx==dy && dx<=1,
             _=>false
         };
     }

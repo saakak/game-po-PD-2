@@ -42,6 +42,16 @@ public partial class MainWindow
         else Illustrated(Choice("К ночлегу   ·   Дом в Велисе, бесплатно",()=>Approach("home")),HudArt.House);
     }
 
+    private void LegendPreview(RoadDungeon site,bool detail)
+    {
+        if(Treasury.NextLegend(story,site,story.DepthOf(site)) is not {} reward)return;
+        var item=Outfitting.Find(reward.Id)!;
+        string where=site.Tower?$"Этаж {reward.Floor}":$"Финал · шанс 1 из {Treasury.LegendOdds}";
+        var hint=Description(ToolArt(item.Id),item.Title+"   ·   "+where,detail?item.Extra:"",size:detail?42:30);
+        hint.ToolTip=item.Extra;
+        Options.Children.Add(hint);
+    }
+
     private void AtDungeon(RoadDungeon site)
     {
         story.Flags.Add("map."+site.Id);
@@ -71,11 +81,13 @@ public partial class MainWindow
         else Illustrated(Choice($"Пройти в коридор   ·   {(site.Tower?"Этаж":"Зал")} {n+1} из {size}   ·   {cost} энергии",()=>{
             if(!OpenPassage(site.Id))FinishAction("Подойди к арке со стороны дороги.");
         }),HudArt.Steps);
+        LegendPreview(site,false);
         Choice("О пути и наградах",()=>{
             Sheet(site.Name,site.Road);
             Say(site.Warning);
             Say($"Энергия {story.Energy}/{story.MaxEnergy}   ·   Весь путь {cost}. Повторный вход бесплатный.");
-            Say(site.Tower?"На вершине ждёт легендарное оружие. Сайра иногда торгует между этажами.":
+            LegendPreview(site,true);
+            Say(site.Tower?"Легендарное оружие ждёт за вратами этажей 10, 20, 25 и 30. У Сайры можно починить вещи.":
                 $"В каждом зале есть сундук. Финал   ·   {Outfitting.Find(site.Relic)!.Title} и +1 к репутации.");
             Choice("К арке",()=>Visit(site.Door));
             Back();
@@ -104,7 +116,7 @@ public partial class MainWindow
         Sheet(site.Name+"   ·   Пройдено");
         CurrencyCard(previous.Leader.Name+" повержен",previous.GateMoney,$"Опыт +{previous.GateXp}   ·   Репутация +1",true);
         Say(site.Note);
-        if(legend!=null)Options.Children.Add(Description(ToolArt(previous.Prize!),legend,"Легендарное оружие   ·   В сумке I"));
+        if(legend!=null)Options.Children.Add(Description(ToolArt(previous.Prize!),legend,Legend.Rule(previous.Prize!)+"   ·   В сумке I"));
         if(!site.Tower && Outfitting.Find(site.Relic) is {} relic)
             Options.Children.Add(Description(DesignArt(relic),relic.Title,"Реликвия   ·   В сумке I"));
         TrophyReceipt(Treasury.BossBundle(site,n));

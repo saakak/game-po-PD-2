@@ -19,7 +19,13 @@ internal sealed partial class CaveEncounter
     internal void AimMastery()
     {
         if(State.Hp<=0 || Won || hero.MasterRank==0 || !hero.Has("awake"))return;
+        if(Bear!=null && !Deployed)
+        {
+            Feedback=BearDown?"Морош ранен. Отведи его на ночлег.":WaitingForBear?"До зова сделай один ход.":"Сначала позови Мороша (Q).";
+            return;
+        }
         if(TurnsLeft>0){Feedback=$"{hero.Mastery} · До готовности ходов — {TurnsLeft}.";return;}
+        ResetChimeAim();
         hookAim=false;
         SpecialAim=!SpecialAim;
         Preview=null;

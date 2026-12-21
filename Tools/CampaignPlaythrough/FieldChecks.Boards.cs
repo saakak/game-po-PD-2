@@ -40,6 +40,10 @@ internal sealed partial class FieldChecks
         Test(State.Contracts.Count==0 && State.Reputation==0,"read without signing");
         Duty("letter");int due=State.Job("letter").Deadline;
         KeyPress(Key.J);Shot("guild-tracking");
+        Pick("Вернуться к сюжету");
+        Test(State.CurrentJob()==null && State.OnJob("letter") && State.Job("letter").Deadline==due &&
+            State.Reputation==0,"switch does not stop deadline or penalise");
+        Pick("Лекарство к рассвету");Pick("Отслеживать это поручение");KeyPress(Key.J);
         Pick("Лекарство к рассвету");Pick("Отказаться от поручения");Pick("Оставить в работе");Back();
         Reload();
         Test(State.Job("letter").Deadline==due && State.Reputation==0 && State.OnJob("letter"),"timer survives menu and reload");
@@ -76,6 +80,25 @@ internal sealed partial class FieldChecks
             }
         }
         TurnIn("greens");Exit();
+
+        New("Друид");
+        State.Flags.UnionWith(["door","awake","cub.fed"]);
+        State.Reputation=6;
+        Go("Постель");Pick("Спать до");Go("Выйти на улицу");
+        Duty("greens");
+        int cash=State.Coins,xp=State.Experience;
+        Go("Тарва · Лавка");Pick("Сырьё и еда");Pick("Звездолист");Pick("Купить ×2");Back();
+        Reload();
+        Duty("greens",false);
+        Test(!Option("Сдать поручение") && State.InkLeaves==1 && State.FreshLeaves==0 &&
+            State.Coins==cash-40 && State.Reputation==6 && State.Experience==xp,"no purchase-only ink payout after reload");
+        Shot("ink-fresh");Back();
+        var wild=Trail.Shrubs.Single(s=>s.Id==State.CurrentJob()?.Place);
+        Go(wild.Title);Pick("Собрать ягоды");
+        Test(State.FreshLeaves==1 && State.InkLeaves==2,"one hand-picked leaf unlocks trade");
+        TurnIn("greens");
+        Test(State.Get(Chronicle.Starleaf)==1 && State.FreshLeaves==0,"dried spare stays dried");
+        Exit();
 
         // Isolated late-game fixture. No live campaign files are accessed.
         New("Крюкарь");

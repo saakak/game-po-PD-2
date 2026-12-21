@@ -62,7 +62,7 @@ internal sealed partial class VelisArt
         Box(1,30,13,3,Oak);
     }
 
-    internal void Actor(string name,int step,bool torso=false)
+    internal void Actor(string name,int step,bool torso=false,int? descentPose=null)
     {
         bool smith=name=="forge", mentor=name=="mentor", druid=name=="Друид", hook=name=="Крюкарь";
         int coat=smith?0x9d4732:mentor?0x15766a:druid?Leaf:hook?0x755579:0x335579;
@@ -146,18 +146,24 @@ internal sealed partial class VelisArt
         {
             Flower(10,6+y,druid?Cream:0xffdd59);
             if(mentor) { Bar(23,11,1,4,Ink);Bar(22,13,3,2,Honey); }
+            if(druid && !torso && descentPose==null)HeldSickle(20,17+y,2,-10,"starter");
         }
         else if(smith)
         {
             Stamp(8,12+y,[".0111222221110.","..01222112210..","..01211111210..","...011222110...","....0011100....","......000......"],palette);
             Box(8,y+4,15,3,0x656274);Box(12,y+3,7,5,Honey);
         }
+        else if(!torso && name=="Мечник")
+        {
+            var (dx,dy)=descentPose switch {3=>(2,-15),>=4=>(10,-3),_=>(9,-13)};
+            HeldSword(20,17+y,dx,dy,"starter");
+        }
+        else if(!torso && hook)HeldHook(20,17+y,"starter",0,true);
         else if(!torso)
         {
             Ray(19,20+y,7,-8,Ink,4);Ray(20,20+y,7,-8,0x96b2c2,2);
             Ray(20,19+y,7,-8,0xf6fff1);Ray(19,16+y,4,4,Ink,2);Ray(19,16+y,4,4,Honey);
             Bar(20,17+y,2,2,Cream);Bar(24,14+y,1,1,Cream);
-            if(hook) Box(24,11+y,6,5,Stone);
         }
     }
 

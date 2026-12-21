@@ -44,16 +44,16 @@ public partial class MainWindow
         Options.Children.Add(tray);
     }
 
-    private void SelectTrophies(bool roadside)
+    private void SelectTrophies(bool roadside,bool thorn=false)
     {
         void Return(string message="")
         {
             if(roadside)WaysideShop(message);
-            else BrowseGoods(true,message);
+            else BrowseGoods(true,message,thorn);
         }
         var stock=story.TrophyStock().OrderByDescending(s=>s.Amount).ToArray();
         if(stock.Length==0){Return();return;}
-        Sheet((roadside?"Сайра":"Мира")+"   ·   Выкуп трофеев");
+        Sheet((roadside?"Сайра":thorn?"Торн":"Мира")+"   ·   Выкуп трофеев");
         SheetFrame.MaxWidth=866;
         var active=stock.ToHashSet();
         var grid=new UniformGrid{Columns=5,Tag="trade-lots",VerticalAlignment=VerticalAlignment.Top};
@@ -62,13 +62,13 @@ public partial class MainWindow
             Padding=new Thickness(8,5,8,5),MinWidth=130,HorizontalContentAlignment=HorizontalAlignment.Center,Tag="mark-lots"};
         DockPanel.SetDock(all,Dock.Right);
         heading.Children.Add(all);
-        heading.Children.Add(Line("Галочка означает продажу. Сырьё и вещи для заданий останутся у тебя."));
+        heading.Children.Add(Line("Продашь только отмеченные трофеи. Сырьё останется."));
         Options.Children.Add(heading);
         Options.Children.Add(new ScrollViewer{Content=grid,MaxHeight=279,Margin=new Thickness(0,6,6,4),
             VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
         var sell=PriceTag(Choice("Продать выбранное",()=>{
             var lot=active.ToArray();
-            if(!(roadside?story.SellOnRoute(lot):story.SellToMira(lot)))
+            if(!(roadside?story.SellOnRoute(lot):thorn?story.SellToThorn(lot):story.SellToMira(lot)))
             {
                 Return("Не удалось продать. Проверь трофеи и сумму.");
                 return;

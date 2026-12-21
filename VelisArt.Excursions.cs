@@ -60,28 +60,94 @@ internal sealed partial class VelisArt
         else {Bar(31,8,2,7,Cream);Bar(31,16,2,2,Shell);}
     }
 
-    internal void RoadOpponent(Excursion e,bool aim,bool half)
+    internal void RoadOpponent(Excursion e,bool aim,bool half)=>RoadOpponent(e,aim?3:0,half);
+    internal void RoadOpponent(Excursion e,int pose,bool half)
     {
         if(e.Id==EncounterId.Festival)
         {
-            Actor("guild",aim?1:0);
-            Box(1,10,9,12,Brick);Bar(3,12,5,7,Honey);Bar(5,14,1,4,Ink);
-            Ray(23,18,aim?5:6,aim?-16:6,Ink,3);Ray(24,18,aim?5:6,aim?-16:6,Honey,1);
-            Bar(10,4,10,2,Vane);
+            // Lann wears the guild colours and carries a padded practice sabre.
+            bool aim=pose==3,hit=pose==4;
+            int y=aim?3:hit?6:5;
+            March(14,pose);
+            Jerkin(14,14,SteelDeep,SteelMid,SteelRim);
+            Crest(3,y-3,Wine,Ruby);
+            Stamp(5,y,[
+                "...0000000000.....",
+                "..0123343332210...",
+                ".012344332221210..",
+                "01222332322212210.",
+                "013335555555553210",
+                "000006666666660000",
+                ".011065066660560..",
+                ".012065066660560..",
+                "..0110666656660...",
+                "...010555555550...",
+                "....01115445110...",
+                ".....001111100...."],[Abyss,SteelDeep,SteelMid,SteelRim,SteelFlash,0xb35b39,0xffcb87]);
+            int hand=aim?10:18;
+            Ray(18,17,4,hand-17,Abyss,5);Ray(19,18,4,hand-17,SteelMid,3);
+            int rise=hit?0:aim?-9:-7;
+            Ray(22,hand,6,rise,Abyss,4);Ray(23,hand+1,6,rise,Honey,2);
+            Ray(24,hand,6,rise,Gleam);
+            Box(20,hand,6,5,Wood,Abyss);Bar(21,hand,5,1,Brass);
+            int shield=aim?10:13;
+            Box(2,shield,11,11,Wine,Abyss);Bar(3,shield+1,9,2,Brass);
+            Emblem(7,shield+5,Roof);Bar(6,shield+5,3,1,Gleam);
         }
-        else Denizen(e.Kind,aim?3:0);
+        else
+        {
+            Denizen(e.Kind,pose);
+            if(e.Id==EncounterId.Postern)
+            {
+                Box(2,19,10,7,0xf2da9c,Abyss);
+                Ray(3,20,3,3,Wood);Ray(10,20,-3,3,Wood);Bar(6,22,2,2,Ruby);
+            }
+            if(e.Id==EncounterId.Challenge)
+            {
+                // Ayra's two orbiting runes match the safe-tile effect.
+                for(int s=-1;s<=1;s+=2)
+                {
+                    int u=15+11*s,v=pose==3?5:pose==4?16:21;
+                    Ray(u-2,v,2,-3,MailFoam);Ray(u+2,v,-2,-3,MailFoam);
+                    Ray(u-2,v,2,3,MailFoam);Ray(u+2,v,-2,3,MailFoam);
+                    Bar(u,v-1,1,2,SteelFlash);
+                }
+            }
+        }
         if(half)
         {
-            for(int i=0;i<3;i++){Bar(4+i*10,3+i%2,3,2,Honey);Bar(5+i*10,1+i%2,1,6,Cream);}
-        }
-        if(aim && e.Id==EncounterId.Hound)
-        {
-            Bar(11,12,4,2,Shell);Bar(19,12,4,2,Shell);Bar(15,17,6,2,Vane);
+            for(int i=0;i<3;i++){Bar(4+i*10,3+i%2,3,2,Honey);Bar(5+i*10,1+i%2,1,5,Cream);}
         }
     }
 
     internal void OutingTile(EncounterId kind,int pattern,bool wall,bool column)
     {
+        if(kind==EncounterId.Windwatch)
+        {
+            if(wall)
+            {
+                Box(0,0,20,20,column?0x314047:0x31454a,0x19282b);
+                for(int i=0;i<2;i++)
+                    for(int j=0;j<2;j++)
+                    {
+                        int x=i*10+1,y=j*10+1;
+                        Box(x,y,9,9,0x455b60,0x25383d);Bar(x+1,y+1,7,2,0x667779);
+                    }
+                if(column)
+                {
+                    Box(4,2,12,16,0x344452);Box(3,1,14,4,0x778588);
+                    Ray(6,10,4,-4,SeaLight);Ray(10,6,3,4,SeaLight);
+                    Ray(6,10,4,4,SeaLight);Ray(10,14,3,-4,SeaLight);
+                }
+            }
+            else
+            {
+                Box(0,0,20,20,pattern%2==0?0x687d7a:0x6a807c,0x42585b);
+                Bar(1,1,18,1,0x92a294);Bar(2+pattern%5,15,4,2,0x566967);
+                if(pattern%3==0){Ray(17,2,-5,4,0x516568);Bar(12,6,1,3,0x516568);}
+            }
+            return;
+        }
         if(kind==EncounterId.Postern)
         {
             if(!wall)
@@ -154,7 +220,7 @@ internal sealed partial class VelisArt
         int baseColor=kind switch
         {
             EncounterId.Festival=>0x392631,EncounterId.Challenge=>0x151b33,EncounterId.Postern=>0x201c2b,
-            EncounterId.Lookout=>0x182b38,_=>0x20332e
+            EncounterId.Lookout or EncounterId.Windwatch=>0x182b38,_=>0x20332e
         };
         Bar(0,0,576,288,baseColor);
         for(int side=0;side<2;side++)
@@ -206,7 +272,7 @@ internal sealed partial class VelisArt
             for(int i=0;i<4;i++)
             {
                 int x=start+i*41+(j*19+i)%21,y=15+j*49;
-                bool pine=kind==EncounterId.Lookout;
+                bool pine=kind is EncounterId.Lookout or EncounterId.Windwatch;
                 Bar(x-4,y,8,38,0x392b2c);
                 if(pine)
                 {

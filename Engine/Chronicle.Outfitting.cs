@@ -6,6 +6,9 @@ internal sealed record Blueprint(string Id,string Title,string Slot,int Tier,int
     (string Item,int Count)[] Materials,string[] Parts,int Attack=0,int Health=0,int Energy=0,
     int Price=0,bool Rune=false,bool Unique=false,string Requires="")
 {
+    internal string? ReturnMaterial=>Slot!=Chronicle.WeaponSlot || Materials.Length==0?null:
+        Materials.Any(m=>m.Item=="Уголь")?"Уголь":Materials[^1].Item;
+
     internal string Effects()
     {
         int attack=Attack+(Slot==Chronicle.WeaponSlot?Power:0),life=Health+(Slot==Chronicle.CoatSlot?Power:0);
@@ -26,7 +29,7 @@ internal sealed record Blueprint(string Id,string Title,string Slot,int Tier,int
         "hourglass"=>"На 30 минут больше для срочных поручений при подписании",
         "glow"=>"Перезарядка E короче на ход, минимум один ход",
         "silk"=>"Дополнительный звездолист при удачном сборе",
-        _=>""
+        _=>Legend.Rule(Id)
     };
     internal string NameFor(Chronicle hero) => Slot==Chronicle.WeaponSlot?Title+" · "+hero.PersonalWeapon:Title;
 }
@@ -162,11 +165,12 @@ public sealed partial class Chronicle
         return true;
     }
     private Gear NewGear(Blueprint p)=>new(){Blueprint=p.Id,Name=p.NameFor(this),Slot=p.Slot,Power=p.Power,Quality=CraftedQuality(p)};
-    internal bool Make(Blueprint p,IReadOnlyList<Guid> inputs)
+    internal bool Make(Blueprint p,IReadOnlyList<Guid> inputs,Metalwork grade=Metalwork.Standard)
     {
         if(!CanMake(p,inputs))return false;
-        if(!p.Rune)Coins-=ForgeFee;
+        if(!p.Rune){Coins-=ForgeFee;Elapse(SmithMinutes);}
         foreach(var (id,n) in p.Materials)Add(id,-n);
+        if(grade==Metalwork.Masterful && p.ReturnMaterial is {} saved)Add(saved);
         Bag.RemoveAll(g=>inputs.Contains(g.Id));
         Bag.Add(NewGear(p));
         if(p.Unique)Flags.Add("unique."+p.Id);

@@ -98,7 +98,7 @@ internal sealed partial class FieldChecks
             !nav.CanStand(State,new Point(56,10)),"open latch and permanent fence after reload");
         Walk(59,25);Walk(53,25);Shot("gate-loaded");
         Walk(61,25);
-        KeyPress(Key.J);Pick("Гильдия");
+        KeyPress(Key.J);Pick("Все маршруты");Pick("Гильдия");
         int timeout=300;
         var post=new Point(EastWatch.Column,EastWatch.Road);
         while(State.X>57 && timeout-->0)tick(1);
@@ -114,7 +114,7 @@ internal sealed partial class FieldChecks
             ((FrameworkElement)w.FindName("Shade")).IsVisible,"Velt receives the traveller");
         Shot("route-velt");
         Back();
-        Walk(59,25);KeyPress(Key.J);Pick("Гильдия");
+        Walk(59,25);KeyPress(Key.J);Pick("Все маршруты");Pick("Гильдия");
         while(State.X>57 && timeout-->0)tick(1);
         call("RouteButton_Click",null,new RoutedEventArgs());tick(2);
         Test(timeout>0 && get("destination")==null && prompt.IsVisible,"stop restores nearby prompts");

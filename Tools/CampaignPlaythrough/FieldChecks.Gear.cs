@@ -79,7 +79,7 @@ internal sealed partial class FieldChecks
         Back();
         tick(2);
         CheckPortrait("moonbow");
-        Test(((Button)w.FindName("JourneyPack")).Content.ToString().Contains("!"),"wear warning by hotkey");
+        Test(((Button)w.FindName("JourneyPack")).Content.ToString().Contains("!") && ((Border)w.FindName("RepairBadge")).IsVisible,"wear warning by hotkey");
         KeyPress(Key.I);
         Test(BagActions.Select(Options,"Ремкомплект   ·   3 → 9")!=null,"I goes to damaged gear");
         var original=State.Snapshot();
@@ -96,7 +96,7 @@ internal sealed partial class FieldChecks
         repair.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));tick(2);
         Shot("bag-repaired");
         Back();Reload();
-        Test(!((Button)w.FindName("JourneyPack")).Content.ToString().Contains("!"),"unequipped broken piece does not light the HUD");
+        Test(!((Button)w.FindName("JourneyPack")).Content.ToString().Contains("!") && !((Border)w.FindName("RepairBadge")).IsVisible,"unequipped broken piece does not light the HUD");
         Test(State.Bag.Single(g=>g.Id==target.Id).Durability==9 && State.Get(Chronicle.RepairKit)==1 &&
             State.Bag.Single(g=>g.Id==broken.Id).Durability==0,"only marked coat repaired, one kit spent");
         Test(State.Wears("clouds") && State.Wears("crest") && State.Wears("moonbow"),"set after reload");

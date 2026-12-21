@@ -56,11 +56,23 @@ internal static class Treasury
     };
     internal static int Key(string id)=>id switch {"crypt"=>11,"kilnRoad"=>23,"tideVault"=>37,RoadDungeon.Spire=>53,
         "lockhouse"=>61,"reedmill"=>67,"kilnlock"=>73,"sunwheel"=>79,"salthouse"=>83,"pitchhouse"=>89,_=>71};
+    internal const int LegendOdds=5;
+    // The sign and gate share one table. Looking at the sign never rolls
+    // or reveals a seed-specific drop from an ordinary vault.
+    internal static (string Id,int Floor)? NextLegend(Chronicle hero,RoadDungeon site,int after)
+    {
+        if(site.Tower)return after switch
+        {
+            <10=>("watchfire",10),<20=>("moonbow",20),<25=>("redsky",25),<30=>("zenith",30),_=>null
+        };
+        int last=hero.RoomCount(site);
+        if(after>=last)return null;
+        return site.Id switch {"crypt"=>("vigil",last),"kilnRoad"=>("brand",last),"tideVault"=>("abysmal",last),_=>null};
+    }
     internal static string? Legendary(Chronicle hero,RoadDungeon site,int floor)
     {
-        if(site.Tower)return floor switch {10=>"watchfire",20=>"moonbow",25=>"redsky",30=>"zenith",_=>null};
-        if(floor!=hero.RoomCount(site) || hero.DrawLot(Key(site.Id)*113,5)!=0)return null;
-        return site.Id switch {"crypt"=>"vigil","kilnRoad"=>"brand","tideVault"=>"abysmal",_=>null};
+        if(NextLegend(hero,site,floor-1) is not {} prize || prize.Floor!=floor)return null;
+        return site.Tower || hero.DrawLot(Key(site.Id)*113,LegendOdds)==0?prize.Id:null;
     }
     internal static string[] BossBundle(RoadDungeon site,int floor)
     {

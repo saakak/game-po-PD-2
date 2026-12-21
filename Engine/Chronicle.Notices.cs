@@ -36,7 +36,7 @@ internal sealed record Notice(string Key,string Board,string Title,string Author
             "Иво   ·   Пишет, что досчитает уцелевшие письма и вернётся. Она всегда начинает письмо с погоды. Значит, уже не боится.",
             2,"Поиск на Медном тракте, бой не обязателен",70,80,2),
         new("greens","tarvaBoard","Зелёные чернила","Мира",
-            "Нужны два звездолиста с кустов у дороги. Подойдут и домашние. Принеси их сюда, пока я не испортила ещё одну партию этикеток.",
+            "Нужно два листа. Один свежий с куста или грядки, второй можно купить.",
             "Мира   ·   Теперь и в темноте видно, где соль, а где сахар. А с тебя сегодня ни одной медной за пробу.",
             3,"Навык сбора поможет найти редкие листья",43,44,1,MinTrust:1,Daily:true),
         new("hunt","board","Тень на привале","Старший патруля",
@@ -170,7 +170,7 @@ public sealed partial class Chronicle
     }
     internal bool Ready(Notice n) => OnJob(n.Key) && n.Key switch
     {
-        "kindness"=>Get("Ягоды")>=2, "greens"=>Get("Звездолист")>=2,
+        "kindness"=>Get("Ягоды")>=2, "greens"=>InkLeaves==2,
         "passage"=>StepOf(n.Key)==1 && Get("Янтарь")>0,
         "letter" or "hunt"=>StepOf(n.Key)==1,"search"=>StepOf(n.Key)==2,
         "alarm"=>StepOf(n.Key)==3,"facets"=>StepOf(n.Key)==4,_=>false
@@ -182,7 +182,7 @@ public sealed partial class Chronicle
         var job=Job(order.Key)!;
         if(order.Key=="passage")Add("Янтарь",-1);
         if(order.Key=="kindness")Add("Ягоды",-2);
-        if(order.Key=="greens"){Add("Звездолист",-2);Add("Вяленые груши");}
+        if(order.Key=="greens")DeliverLeaves();
         job.State=JobState.Paid;
         job.ResolvedDay=Day;
         job.Wins++;

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -11,32 +12,57 @@ internal enum SkyTone { Day, Sunset, Night, Lamplight }
 // scrolling terrain leave the cache along with its night variant.
 internal static class DuskPalette
 {
-    private sealed class Variants { internal readonly BitmapSource?[] Images=new BitmapSource[3]; }
+    private static readonly int SlotCount=3+Enum.GetValues<NightDetail>().Length-1;
+    private sealed class Variants { internal readonly BitmapSource?[] Images=new BitmapSource[SlotCount]; }
     private static readonly ConditionalWeakTable<BitmapSource,Variants> VariantsByDay=new();
 
-    internal static BitmapSource For(BitmapSource original,SkyTone tone)
+    internal static BitmapSource For(BitmapSource original,SkyTone tone,NightDetail detail=NightDetail.None)
     {
         if(tone==SkyTone.Day)return original;
+        return GetVariant(original,tone,detail,out _);
+    }
+
+    // One uncached image per frame can be prepared before the clock changes.
+    // The drawing code still uses the current tone for the entire frame.
+    internal static bool Prepare(BitmapSource original,SkyTone tone,NightDetail detail)
+    {
+        if(tone==SkyTone.Day)return false;
+        GetVariant(original,tone,detail,out bool created);
+        return created;
+    }
+
+    private static BitmapSource GetVariant(BitmapSource original,SkyTone tone,NightDetail detail,out bool created)
+    {
         var variants=VariantsByDay.GetValue(original,static _=>new Variants());
-        ref var frame=ref variants.Images[(int)tone-1];
+        if(tone!=SkyTone.Night)detail=NightDetail.None;
+        int slot=detail==NightDetail.None?(int)tone-1:2+(int)detail;
+        ref var frame=ref variants.Images[slot];
+        created=frame==null;
         if(frame!=null)return frame;
         int w=original.PixelWidth,h=original.PixelHeight;
         BitmapSource src=original.Format==PixelFormats.Bgra32?original:
             new FormatConvertedBitmap(original,PixelFormats.Bgra32,null,0);
-        var data=new int[w*h];
-        src.CopyPixels(data,w*4,0);
-        var swaps=new Dictionary<int,int>();
-        for(int i=0;i<data.Length;i++)
+        var data=ArrayPool<int>.Shared.Rent(w*h);
+        try
         {
-            int color=data[i];
-            if((color>>>24)==0)continue;
-            if(!swaps.TryGetValue(color,out var mapped))
-                swaps[color]=mapped=(color & unchecked((int)0xff000000))|Change(color&0xffffff,tone);
-            data[i]=mapped;
+            src.CopyPixels(data,w*4,0);
+            var swaps=new Dictionary<int,int>();
+            var exposure=detail==NightDetail.Citizen?SkyTone.Lamplight:tone;
+            for(int i=0;i<w*h;i++)
+            {
+                int color=data[i];
+                if((color>>>24)==0)continue;
+                if(!swaps.TryGetValue(color,out var mapped))
+                    swaps[color]=mapped=(color & unchecked((int)0xff000000))|Change(color&0xffffff,exposure);
+                data[i]=mapped;
+            }
+            if(detail is not (NightDetail.None or NightDetail.Citizen))
+                VelisArt.PaintNight(data,w,h,detail);
+            var result=BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,data,w*4);
+            result.Freeze();
+            return frame=result;
         }
-        var result=BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,data,w*4);
-        result.Freeze();
-        return frame=result;
+        finally {ArrayPool<int>.Shared.Return(data);}
     }
 
     private static int Change(int c,SkyTone tone)
@@ -64,13 +90,17 @@ internal static class DuskPalette
             0xbfd959=>0x4a8981,0xd7e86c=>0x4d958c,
             0xc79354=>0x4a485e,0xe3aa5e=>0x61556c,0xf2c57a=>0x76667b,
             0xe2a964 or 0xdca15a=>0x615269,0xffdb91=>0x907e91,
+            0xe9b16c=>0x5f586f,0xf2bd74=>0x6a627d,0xf7cb83=>0x797593,0xf4c37b=>0x686281,
+            0xffdb94=>0x9089a4,0xdba162=>0x514961,0xebb06a=>0x736780,
             // Moonlit edges, river and reed shadows
+            0x218fa1=>0x112f55,0x259fae=>0x204467,0x35b9b8=>0x367293,0x6edacf=>0x64c3c4,
             0x317e7d=>0x12304e,0xb5eed0=>0x73c6da,0x64d3b8=>0x347898,0x43bfb2=>0x185180,
             0x2ba6a4=>0x153961,0x284e40=>0x101e34,0x37704a or 0x275f4f=>0x142d45,
             0x629841 or 0x428650=>0x18485a,0x72ad49 or 0x94bb40=>0x256063,
             0x9aca55 or 0xc0d452=>0x529488,
             // Ceramic, timber, cross beams and lighted glass
             0x422f35=>0x11172e,0x824431=>0x362b48,0xb9693b=>0x583951,0xedab56=>0x9d6062,
+            0xe36838=>0x613658,0xd75432=>0x502e50,0xe57839=>0x87536b,0xffa354=>0xc48679,
             0x8e3931=>0x422236,0xc64e33=>0x70334a,0xffd286=>0xa17b76,
             0xfff9cd or 0xffe055 or 0xffcc53=>0xffeb9a,0xffe6a1=>0xffb358,
             0xf7a641=>0xf17432,0xf88642=>0xd05d39,

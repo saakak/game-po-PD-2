@@ -41,7 +41,7 @@ internal sealed partial class FieldChecks
     // leader. Prefer removing a visible threat that is one hit from death.
     internal static bool GroupChoice(CaveEncounter f,string role,Action<GridPosition> click,Action skill)
     {
-        if(role=="Мечник" && f.Marked(f.Player)){skill();return true;}
+        if(role=="Мечник" && f.Marked(f.Player) && f.Foes.Any(e=>f.Affects(e,f.Player) && f.CounterAgainst(e)>0)){skill();return true;}
         var current=f.Enemy;
         var active=f.Foes.Where(e=>e.IsAlive).OrderByDescending(e=>f.Affects(e,f.Player))
             .ThenBy(e=>e.CurrentHp).ToArray();
@@ -78,27 +78,52 @@ internal sealed partial class FieldChecks
 
     private void FightTurn(CaveEncounter f)
     {
+        if(f.Dungeon!=null || f.Trip?.Id is EncounterId.CopperThieves or EncounterId.RuneThieves)
+        {
+            AscentPilot.Turn(State,f,Tile,()=>KeyPress(Key.Q),()=>KeyPress(Key.E),()=>KeyPress(Key.T));
+            return;
+        }
+        if(f.HealAmount>0 && f.State.Hp*2<f.State.MaxHealth){KeyPress(Key.T);return;}
         if(f.Group && GroupChoice(f,State.Name,Tile,()=>KeyPress(Key.Q)))return;
         if(State.Name=="Крюкарь" && f.Landing.HasValue){KeyPress(Key.Q);Tile(f.Enemy.Position);}
-        else if(State.Name=="Мечник" && f.Marked(f.Player))KeyPress(Key.Q);
+        else if(State.Name=="Мечник" && f.Marked(f.Player) && f.CounterDamage>0)KeyPress(Key.Q);
         else if(f.AttackProblem==null)Tile(f.Enemy.Position);
         else if(f.Deployed && f.AttackProblem.Contains("Мороша"))KeyPress(Key.Q);
         else Tile(f.Steps().Keys.Where(x=>x!=f.Player).MinBy(x=>Math.Abs(x.X-f.Enemy.GridX)+Math.Abs(x.Y-f.Enemy.GridY)+(x==CaveEncounter.Trap && f.State.TrapArmed?2:0)));
     }
 
-    private void EarnTravelGear(bool demo=false)
+    private void FinishPatrol(bool demo)
     {
-        Go("Пещера звона");Pick("Войти в пещеру");
+        Pick("Войти в пещеру");
         Test(((Viewbox)w.FindName("FirstSteps")).IsVisible!=demo,"first combat guidance in campaign only");
         if(!demo && State.Name=="Мечник")Shot("first-combat");
         for(int i=0;i<50 && Combat!=null && !Combat.Won;i++)FightTurn(Combat);
         Test(Combat?.Won==true && State.Has("cave") && !State.Has("watch.badge"),"first fight cleared on site");
+        tick(3);
+        Test(!((Viewbox)w.FindName("FirstSteps")).IsVisible &&
+            ((TextBlock)w.FindName("ActionDetail")).Text.Contains("арку") &&
+            ((TextBlock)w.FindName("StatusLine")).Text.Contains("65 м.") &&
+            !((TextBlock)w.FindName("StatusLine")).Text.Contains("врат"),"one exit instruction and separate reward");
+        if(!demo && State.Name=="Мечник")
+        {
+            ReadyShot("guide-cleared");tick(2);
+            Test(((Viewbox)w.FindName("ActionBox")).Opacity==1 && Combat.Won,"direction visible after the gate opens");
+        }
         for(int i=0;i<12 && !Combat.CanExit;i++)
         {
             var path=Combat.RouteTo(Combat.Grid.Room.Exit);
             Tile(path[Math.Min(2,path.Count-1)]);
         }
-        KeyPress(Key.F);Go("Гильдия");Pick("Сдать жетон");Back();
+        Test(Combat.CanExit,"walk to the open gate after the last blow");
+        KeyPress(Key.F);
+        Test(Combat==null && State.Has("watch.badge"),"badge on leaving cave");
+    }
+
+    private void EarnTravelGear(bool demo=false)
+    {
+        Go("Пещера звона");
+        FinishPatrol(demo);
+        Go("Гильдия");Pick("Сдать жетон");Back();
         Go("Доска заказов");Pick("Принять заказ «Клинок");
         Go("Кузница Торна");Pick("Стать учеником");Pick("Разогреть");Pick("Придать форму");Pick("Закалить");
         Pick("Выковать клинок Леты");Pick("Выковать •");Back();
@@ -416,7 +441,13 @@ internal sealed partial class FieldChecks
             KeyPress(Key.M);
             if(photo)Shot("atlas-flag");
             var walk=Options.Children.OfType<DockPanel>().SelectMany(panel=>panel.Children.OfType<Button>()).Single(b=>Equals(b.Tag,"map.walk"));
-            walk.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Hike();
+            walk.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));tick(2);
+            Test(((Landmark)get("displayedStop"))?.Id=="map.walk" &&
+                ((TextBlock)w.FindName("WayName")).Text=="Моя метка" &&
+                ((TextBlock)w.FindName("StatusLine")).Text.Contains("Моя метка") &&
+                ((List<Point>)get("guideLine")).Last()==new Point(70,25),"arrow follows personal pin");
+            Hike();tick(2);
+            Test(((Landmark)get("displayedStop"))?.Id!="map.walk","resume quest after pin");
             Test(State.X==70 && State.Y==25,$"restored flag leads to bridge {State.X}, {State.Y}");
             Test(!State.Surveyed(RoadDungeon.All[0]),"undiscovered across bridge");
             Walk(78,25);Test(State.Surveyed(RoadDungeon.All[0]) && !State.Surveyed(RoadDungeon.All[1]),"sighted first entrance only");

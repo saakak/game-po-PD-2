@@ -22,6 +22,12 @@ public sealed class CaveState
     internal bool TowerDuel=>Site==RoadDungeon.Spire && Floor is >=25 and <=30;
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int TowerWindups {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public StrikeEcho? Echo {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WeaponMemory? WeaponMemory {get;set;}
+    public int? ChimePattern {get;set;}
+    public bool ChimeSpent {get;set;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool QuickFollow {get;set;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -47,10 +53,19 @@ public sealed class CaveState
     public int CallAt { get; set; }
     public int MasteryReady { get; set; }
     public bool BraceUsed { get; set; }
+    internal bool BellCave=>Site==null && MineDepth==0 && Seal==SealRoom.None && Trip==EncounterId.None;
+    // The Walker leaves its guard open after hitting a shield. Old saves
+    // without the field simply resume with a normal attack.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OpenAfterGuard {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GuardSpent {get;set;}
 }
 
+public sealed record StrikeEcho(GridPosition At,int Pattern);
+
 internal enum StrikeResult { None, Hit, Miss, Block }
-internal enum HitSource { Action, Spike, Companion, Response, Counter, Echo }
+internal enum HitSource { Action, Spike, Companion, Response, Counter, Echo, Afterglow, Restore }
 
 internal sealed partial class CaveEncounter
 {
@@ -66,12 +81,12 @@ internal sealed partial class CaveEncounter
     public GridPosition Impact { get; private set; }
     internal static string SealVoice(SealRoom room,int pattern)=>room switch
     {
-        SealRoom.Stone=>pattern==3 ? "Ett-phase":"Ett",
+        SealRoom.Stone=>pattern is 3 or Horns ? "Ett-phase":"Ett",
         SealRoom.Choir=>"Ile",
-        SealRoom.Prism=>pattern==5 ? "Liara-phase":"Liara",
+        SealRoom.Prism=>pattern is 5 or Crown ? "Liara-phase":"Liara",
         SealRoom.Foundry=>"Charcoal",
-        SealRoom.Ember=>pattern==5 ? "Gorn-phase":"Gorn",
-        SealRoom.Ancient=>pattern is 5 or 8 ? "Ancient-phase":"Ancient",
+        SealRoom.Ember=>pattern is 5 or Fangs ? "Gorn-phase":"Gorn",
+        SealRoom.Ancient=>pattern is 5 or 8 or Hourglass ? "Ancient-phase":"Ancient",
         _=>throw new ArgumentOutOfRangeException(nameof(room))
     };
 
@@ -80,12 +95,13 @@ internal sealed partial class CaveEncounter
         StrikeResult.Hit=>"impact", StrikeResult.Miss=>"miss", StrikeResult.Block=>"shield", _=>""
     };
     internal bool BearStruck { get; private set; }
+    internal GridPosition? SummonedAt { get; private set; }
     internal bool TrapFired { get; private set; }
     internal string? FoeSound { get; private set; }
     internal int CounterDealt { get; private set; }
     public bool ClearedThisTurn { get; private set; }
     private bool hookAim;
-    public bool Aiming=>hookAim || SpecialAim;
+    public bool Aiming=>hookAim || SpecialAim || ChimeAim;
     public string Feedback { get; private set; }="";
     public string Sound { get; private set; }="";
     private readonly Chronicle hero;
@@ -102,6 +118,7 @@ internal sealed partial class CaveEncounter
     private void Damage(UnitBase target,double amount,HitSource source)
     {
         int before=target==pawn ? State.Hp:(int)target.CurrentHp;
+        if(source==HitSource.Response)amount=KeepVow(target,before,(int)amount);
         if(target==pawn)State.Hp=Math.Max(0,State.Hp-(int)amount);
         else target.CurrentHp=Math.Max(0,target.CurrentHp-amount);
         int after=target==pawn ? State.Hp:(int)target.CurrentHp;
@@ -118,6 +135,7 @@ internal sealed partial class CaveEncounter
     internal CaveEncounter(Chronicle story,int mineDepth=0,SealRoom seal=SealRoom.None,EncounterId trip=EncounterId.None,RoadDungeon? dungeon=null)
     {
         hero=story;
+        Relic=story.VisibleWeapon is {} key && Legend.Rule(key).Length!=0?key:null;
         int depth=story.Battle?.MineDepth ?? mineDepth;
         if(depth is <0 or >3) throw new System.IO.InvalidDataException("Неизвестный ярус штольни.");
         seal=story.Battle?.Seal ?? seal;
@@ -160,6 +178,7 @@ internal sealed partial class CaveEncounter
             EnemyHp=(int)Enemy.CurrentHp,
             Cub=story.Name=="Друид" && story.BearHp>0 ? new GridPosition(2,6) : null
         };
+        if(entering && !State.Practice)State.Hp=hero.JourneyHealth;
         if(entering && !State.Practice && story.Flags.Remove("ready."+Chronicle.Balm))
         {
             State.MaxHealth+=12;
@@ -183,12 +202,7 @@ internal sealed partial class CaveEncounter
             }
         }
         AttachGroup(entering);
-        Feedback=Chamber?.Hint ?? Trip?.Advice ?? Trial?.Hint ?? (InMine ? ChamberHint : hero.Name switch
-        {
-            "Крюкарь"=>"Нажми Q, затем выбери Восставшего. Крюк стянет его на шипы.",
-            "Друид"=>"Морош ходит после тебя. Q отзывает его и возвращает по повторному зову.",
-            _=>"Когда враг рядом, нажми Q для блока и ответного удара."
-        });
+        Feedback=Chamber?.Hint ?? Trip?.Advice ?? Trial?.Hint ?? (InMine ? ChamberHint : "Твой ход.");
     }
 
     private static int Distance(GridPosition a, GridPosition b) => Math.Abs(a.X-b.X)+Math.Abs(a.Y-b.Y);
@@ -210,10 +224,14 @@ internal sealed partial class CaveEncounter
     public GridPosition? Landing => Won || State.HookBraced ? null : Pull(Grid,Player,Enemy.Position,units,hero.HookReach);
     public bool CanExit => Won && Distance(Player,Grid.Room.Exit)<=1;
     public int AttackRange => hero.Name switch { "Друид"=>3,"Крюкарь"=>4,_=>1 }+
-        (hero.Name!="Мечник" && hero.TechniqueRank>=3 ? 1:0);
-    internal int AttackDamage => ShotRead ? Math.Max(1,hero.BasicDamage/5) : hero.BasicDamage;
+        (hero.Name!="Мечник" && hero.TechniqueRank>=3 ? 1:0)+(MoonReady?1:0);
+    internal const int OpeningBonus=16;
+    internal int AttackDamage => ShotRead ? Math.Max(1,hero.BasicDamage/5) :
+        hero.BasicDamage+(State.OpenAfterGuard?OpeningBonus:0)+LegendBonus;
     internal int HookDamage => 16+hero.TechniqueRank*4;
-    internal int CounterDamage => CounterRead ? 0 : 12+4*hero.TechniqueRank;
+    internal int CounterDamage => CounterAgainst(Enemy);
+    internal int CounterAgainst(EnemyBase source) =>
+        CounterRead || State.OpenAfterGuard || State.GuardSpent || Distance(Player,source.Position)>1 ? 0 : 12+4*hero.TechniqueRank;
     internal int GuardLoss => BlockCost(Enemy);
     internal const int SpikeDamage=18;
     internal int StepsPerTurn=>3+(State.Turn<hero.Get("Первый шаг") && !Won ? 1:0);
@@ -264,11 +282,16 @@ internal sealed partial class CaveEncounter
         foreach(var foe in foes)if(InReach(foe,p))return true;
         return false;
     }
+    internal bool BearDown=>Bear is {IsAlive:false};
+    internal bool WaitingForBear=>Bear!=null && !Deployed && State.Turn<State.CallAt;
     public string Skill => hero.Name switch
     {
+        "Мечник" when State.GuardSpent=>"Уставший щит",
         "Мечник"=>"Блок щитом",
         "Крюкарь" when State.HookBraced=>"Крюк через 1 ход",
         "Крюкарь"=>hookAim ? "Отменить крюк" : "Боевой крюк",
+        "Друид" when BearDown=>"Морош ранен",
+        "Друид" when WaitingForBear=>"Зов через 1 ход",
         _=>Deployed ? "Отозвать Мороша" : "Позвать Мороша"
     };
 
@@ -278,15 +301,23 @@ internal sealed partial class CaveEncounter
         return false;
     }
 
+    private GridPosition? CallCell()=>Grid.GetReachableCells(Player.X,Player.Y,1,units,pawn).Keys
+        .Where(p=>p!=Player && (!State.TrapArmed || p!=Trap))
+        .OrderBy(p=>foes.Where(e=>e.IsAlive).Min(e=>Distance(p,e.Position)))
+        .Select(p=>(GridPosition?)p).FirstOrDefault();
+
     public bool Ability()
     {
         if(State.Hp<=0)return false;
         TrailThisTurn.Clear();
         HitsThisTurn.Clear();
+        Pulses.Clear();
         ClearedThisTurn=false;
         TrapFired=false;
         if(Won || !hero.Has("awake")) return false;
         if(State.HookBraced)return Reject("Хранитель упёрся. Крюк вернётся через ход.");
+        ResetChimeAim();
+        Played=null;
         SpecialAim=false; Preview=Executed=null;
         if(hero.Name=="Крюкарь")
         {
@@ -312,18 +343,15 @@ internal sealed partial class CaveEncounter
         else
         {
             if(State.Turn<State.CallAt) return Reject("Сделай ещё один ход до повторного зова.");
-            var free=Grid.GetReachableCells(Player.X,Player.Y,1,units,pawn).Keys
-                .Where(p=>p!=Player && (!State.TrapArmed || p!=Trap))
-                .OrderBy(p=>foes.Where(e=>e.IsAlive).Min(e=>Distance(p,e.Position))).ToList();
-            if(free.Count==0) return Reject("Рядом нет свободного места для Мороша.");
-            var at=free[0];
+            if(CallCell() is not {} at)return Reject("Рядом нет свободного места для Мороша.");
+            SummonedAt=at;
             Bear.SetWorldPosition(at.X,at.Y);
             units.Add(Bear);
             State.Cub=at;
             Sound="bear-command";
             Feedback=$"Морош вернулся с {hero.BearHp} здоровья.";
         }
-        return EndTurn(false);
+        return EndTurn(false,called:true);
     }
 
     public bool Select(GridPosition cell)
@@ -331,11 +359,14 @@ internal sealed partial class CaveEncounter
         if(State.Hp<=0)return false;
         TrailThisTurn.Clear();
         HitsThisTurn.Clear();
+        Pulses.Clear();
         ClearedThisTurn=false;
         TrapFired=false;
         if(!Grid.IsInBounds(cell.X,cell.Y)) return Reject("Вне зала.");
+        Played=null;
         Executed=null;
         Inspect(cell);
+        if(ChimeAim)return UseChime(cell);
         if(SpecialAim)return UseMastery(cell);
         if(hookAim)
         {
@@ -353,7 +384,7 @@ internal sealed partial class CaveEncounter
         {
             if(AttackProblem is string blocked) return Reject(blocked);
             int damage=AttackDamage;
-            Damage(Enemy,damage,HitSource.Action);
+            StrikeWithWeapon(damage);
             Feedback=ShotRead ? $"Айра парирует повтор • {damage} урона." : $"Атака • {damage} урона.";
             Sound=hero.Name=="Мечник" ? "sword" : hero.Name=="Друид" ? "thorn":"bolt";
             return EndTurn(false,basic:true);
@@ -415,7 +446,7 @@ internal sealed partial class CaveEncounter
         {
             Result=StrikeResult.Hit;
             Damage(Bear,raw,HitSource.Response);
-            Feedback+=$" Морош −{raw} здоровья.";
+            if(previousBear>Bear.CurrentHp)Feedback+=$" Морош −{previousBear-(int)Bear.CurrentHp} здоровья.";
         }
         else if(Player!=target)
         {
@@ -426,11 +457,13 @@ internal sealed partial class CaveEncounter
         {
             Result=StrikeResult.Block;
             int absorbed=BlockCost(attacker);
-            int counter=CounterDamage;
+            int counter=CounterAgainst(attacker);
             CounterDealt=counter;
             Damage(pawn,absorbed,HitSource.Response);
-            Damage(attacker,counter,HitSource.Counter);
-            Feedback=$"Щит • получено {absorbed} вместо {raw}. "+(counter>0?$"Ответный удар • {counter}.":"Айра ушла от контрудара.");
+            if(counter>0)Damage(attacker,counter,HitSource.Counter);
+            Feedback=$"Щит • получено {prior-State.Hp} вместо {raw}. "+(counter>0?$"Ответный удар • {counter}.":
+                State.OpenAfterGuard?"Враг открыт. Ударь мечом.":CounterRead?"Айра ушла от контрудара.":
+                State.GuardSpent?"Щит устал. Смени действие.":"Враг вне досягаемости меча.");
         }
         else
         {
@@ -438,42 +471,55 @@ internal sealed partial class CaveEncounter
             int saved=BraceAgainst(attacker);
             State.BraceUsed=true;
             Damage(pawn,raw-saved,HitSource.Response);
-            Feedback+=$" Герой −{raw-saved} здоровья.";
+            if(prior>State.Hp)Feedback+=$" Герой −{prior-State.Hp} здоровья.";
             if(saved>0)Feedback+=$" Защита поглотила {saved}.";
         }
         int lost=prior-State.Hp+previousBear-(int)(Bear?.CurrentHp??0);
         Replies.Add(new(attacker,target,Result,FoeSound,ImpactCue,lost,CounterDealt));
     }
 
-    private bool EndTurn(bool guard,bool restrained=false,bool commanded=false,bool basic=false)
+    private bool EndTurn(bool guard,bool restrained=false,bool commanded=false,bool basic=false,bool called=false)
     {
         CounterDealt=0;
         Result=StrikeResult.None;
         FoeSound=null;
         BearStruck=commanded && Bear is {IsAlive:true};
         Replies.Clear();
+        CaughtReply=-1;
         ActedAgainst=Enemy;
         BearTarget=commanded ? Enemy:null;
         if(State.AllDefeated) return true;
         State.Turn++;
+        PrepareWeapon(guard || called || restrained || Executed!=null);
         if(State.Hp>0 && !commanded)CompanionTurn(basic || restrained || Executed!=null);
         State.HookBraced=State.TowerDuel && restrained && hero.Name=="Крюкарь" && Enemy.IsAlive;
         EnemyTurns(guard,restrained?Enemy:null);
+        // Blocking again still protects but cannot chain automatic ripostes.
+        // Stepping or striking closes the opening and readies a new riposte.
+        if(State.BellCave)State.OpenAfterGuard=!Won && guard && Result==StrikeResult.Block;
+        else if(State.Trip!=EncounterId.Challenge)
+            State.GuardSpent=!Won && guard && (State.GuardSpent || Replies.Any(r=>r.Result==StrikeResult.Block));
         RememberTrialAction(guard,basic);
         if(Group && (HitsThisTurn.Count>0 || Replies.Count>0)) Feedback=GroupFeedback(guard);
         if(ArrivedThisTurn is {} arrival)Feedback="Из прохода вышел "+arrival.Name+".";
+        if(Relic=="vigil" && Pulses.Count>0 && State.Hp>0)
+            Feedback=(Pulses[0].At==Player?"Клятва спасла героя. ":"Клятва спасла Мороша. ")+Feedback;
         FocusLiving();
         if(Bear!=null)
         {
             hero.BearHp=Math.Max(0,(int)Bear.CurrentHp);
             State.Cub=Deployed ? Bear.Position : null;
         }
+        hero.RememberHealth(State,Won && State.Hp>0);
         if(Won && State.Hp>0)
         {
             // The cleared room remains playable until the player chooses its exit.
             if(Bear!=null) units.Remove(Bear);
             State.Cub=null;
             State.TrapArmed=false;
+            State.ChimePattern=null;
+            State.WeaponMemory=null;
+            CaughtReply=-1;
             ClearedThisTurn=true;
             if(!State.Practice && Trial==null && Trip==null && Dungeon==null)
             {

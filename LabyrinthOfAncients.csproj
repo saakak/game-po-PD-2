@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- QA snapshots and portable builds can contain hundreds of thousands of files. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes>
     <ApplicationIcon>Assets\Visuals\Interface\velis-bell.ico</ApplicationIcon>
     <Product>Лабиринт Древних</Product>
     <AssemblyTitle>Лабиринт Древних — Спуск во Мрак</AssemblyTitle>

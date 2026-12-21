@@ -22,18 +22,16 @@ public partial class MainWindow
         Say("Часы работы   08:00 – 18:00");
         if(!post)
         {
-            Say("Мира · Яблоки с западного склона. Последние зелёные я оставляю для пирога.");
+            Illustrated(Choice("Купить   ·   Сырьё и еда"+(story.MarketDay?"   ·   Ярмарка":""),()=>BrowseGoods(false)),HudArt.Bag);
+            Illustrated(Choice("Продать трофеи и вещи",()=>BrowseGoods(true)),HudArt.Coins);
+            Say("Мира · Зелёные яблоки приберегла для пирога.");
             CurrencyCard("Кошелёк",story.Coins,$"Энергия   {story.Energy}/{story.MaxEnergy}");
             BenchOffer(Chronicle.Alchemist);
             PriceTag(Choice("Купить пирог   ·   +10 энергии",()=>{
                 if(story.BuyLunch()) FinishAction($"Тёплый пирог • энергия {story.Energy}/{story.MaxEnergy}.");
             },story.Coins>=Chronicle.LunchPrice && story.Energy<story.MaxEnergy),Chronicle.LunchPrice,HudArt.Energy);
-            PriceTag(Choice("Железо и уголь",()=>{
-                if(story.Supplies()) FinishAction("Мира выдала железо и уголь.");
-            },story.Smith && story.Coins>=Chronicle.SupplyPrice),Chronicle.SupplyPrice,HudArt.Forge);
+            OfferStock(true);
             if(!story.Smith) Say("Припасы для ковки продаются ученикам Торна.");
-            Choice("Сырьё и еда   ·   Скидка "+story.Discount+"%"+(story.MarketDay?"   ·   Ярмарка":""),()=>BrowseGoods(false));
-            Choice("Продать трофеи и материалы",()=>BrowseGoods(true));
             if(story.Smith || story.Runist)Choice("Собрать сырьё по рецепту",MarketOrders);
             return;
         }

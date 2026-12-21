@@ -1,4 +1,5 @@
 using System.Windows.Media.Imaging;
+using LabyrinthOfAncients.Engine;
 
 namespace LabyrinthOfAncients.UI;
 
@@ -21,7 +22,8 @@ internal sealed class MeadowCache
     private static BitmapSource Render((int X,int Y) at)
     {
         var art=new VelisArt(Block,Block);
-        art.Ground(at.X*Block,at.Y*Block);
+        if(Highway.At(at.X*8) is {} road)art.TrailGround(road,at.X*8,at.Y*8);
+        else art.Ground(at.X*Block,at.Y*Block);
         return art.Image(); // Frozen by VelisArt.Image before sharing across threads.
     }
 

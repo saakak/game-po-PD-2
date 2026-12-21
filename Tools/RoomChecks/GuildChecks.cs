@@ -24,6 +24,38 @@ internal static class GuildChecks
         }
         Check(Chronicle.Split(300)==(1,0,0) && Chronicle.Split(30)==(0,1,0),"currency rates");
         Console.WriteLine("Кошелёк · 30/300, ежедневные заказы 199, повторные бои 106, старт 120 + 90 за дозор");
+        var fair=new Chronicle{Region="Долина",X=98,Y=27,Reputation=6};
+        fair.Rest();
+        var greens=Notice.ByKey("greens");
+        var leaf=Chronicle.Goods.Single(g=>g.Name=="Звездолист");
+        Check(fair.MarketDay && fair.Sign(greens),"fair job");
+        fair.X=Market.Grocer;fair.Y=24;
+        int cost=fair.Offer(leaf)*2;
+        Check(fair.TradeAtCounter(false,leaf,false,2,0,fair.Offer(leaf)),"buy two leaves");
+        fair.X=98;fair.Y=27;
+        Check(!fair.PayJob(greens) && !fair.Ready(greens),
+            $"purchased leaves alone must not award {greens.Money-cost} copper profit, fruit, {greens.Xp} XP and trust");
+        var stash=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
+        try
+        {
+            fair.Add(leaf.Name,2); // a separate gathering and a started order
+            fair.Save(stash);fair=Chronicle.Load(stash);
+            Check(fair.FreshLeaves==2 && fair.PayJob(greens) && fair.Get(leaf.Name)==2 &&
+                fair.FreshLeaves==1 && !fair.PayJob(greens),"one fresh and one dry, single payout");
+            fair.Rest();fair.Save(stash);fair=Chronicle.Load(stash);
+            Check(fair.Sign(greens) && fair.PayJob(greens) && fair.FreshLeaves==0 &&
+                fair.Get(leaf.Name)==0 && !fair.PayJob(greens),"second harvest consumed, new day");
+            fair.Rest();fair.Rest();
+            Check(fair.TradeGood(leaf,false,4) && fair.Sign(greens) && !fair.Ready(greens),"dry after rest");
+            fair.Add(leaf.Name);fair.Add("Ягоды",2);
+            Check(fair.TradeGood(leaf,true,2) && fair.Infuse() && fair.FreshLeaves==1 &&
+                fair.Get(leaf.Name)==2 && fair.PayJob(greens),"sales and recipes preserve fresh stock");
+            fair.Add(leaf.Name,2);
+            fair.Values.Remove("stock.dried");
+            fair.Save(stash);fair=Chronicle.Load(stash);
+            Check(fair.FreshLeaves==2,"pre-ledger inventories are still valid");
+        }
+        finally{if(File.Exists(stash))File.Delete(stash);}
         var market=new Chronicle{Region="Долина",X=Market.Grocer,Y=24};
         market.Add("Кварц",4);market.Add("Спелые ягоды",2);market.Add("Шелуха кварца",2);
         market.Add("Ключ небосвода");market.Add("Торг",3);
@@ -46,6 +78,19 @@ internal static class GuildChecks
         Check(market.SellToMira([lot[0]]) && !market.SellToMira([lot[0]]) && market.Coins==cash+20 &&
               market.Get("Ключ небосвода")==2 && market.Get("Спелые ягоды")==2 && market.Get("Кварц")==4,
               "only selected trophies sold once");
+        var vendor=new Chronicle{Region="Долина",X=VelisQuarter.Forge,Y=VelisQuarter.Door+1,Minutes=20*60};
+        vendor.LearnFirst();vendor.JoinSmiths();vendor.ForgePersonal();
+        vendor.Flags.Add("watch.paid");vendor.TakeOrder();vendor.ForgeOrder();
+        var sword=vendor.Bag.First();
+        int bid=vendor.GearBid(sword);
+        Check(vendor.GearBid(vendor.OrderBlade!)==0 && bid>0 && bid<Chronicle.SupplyPrice &&
+            !vendor.SellGear(true,sword,bid+1) && vendor.Equip(sword) && !vendor.SellGear(true,sword,bid),"only removable gear at its true quote");
+        Check(vendor.Unequip(sword) && !vendor.SellGear(false,sword,bid) &&
+            vendor.SellGear(true,sword,bid) && !vendor.SellGear(true,sword,bid) && vendor.DeliverOrder(),"local buyer cannot take the commission");
+        var scrap=Chronicle.Goods.Single(g=>g.Name=="Медный лом");
+        vendor.Add(scrap.Name,2);
+        Check(vendor.TradeAtCounter(true,scrap,true,1,2,2) && !vendor.TradeAtCounter(true,scrap,true,1,2,2) &&
+            !vendor.TradeAtCounter(true,scrap,false,1,1,scrap.Price),"stock checked on single sales");
         Console.WriteLine("Мира · проверены стопки, торг, выбор, закрытие, расстояние, сырьё и повторная продажа");
         var s=new Chronicle{Region="Долина",Rank=3,X=46,Y=22};
         var nav=new WorldNavigation();
@@ -58,8 +103,8 @@ internal static class GuildChecks
             var a=new Point(start.X,start.Y);var b=new Point(goal.X,goal.Y);
             var path=nav.Path(s,a,b,true);
             Check(path!=null,start.Id+" to "+goal.Id);
-            var end=nav.Follow(s,a,path!,600,out bool blocked);
-            Check(!blocked && nav.CanInteract(s,end,b),"blocked approach "+goal.Id);
+            var end=nav.Follow(s,a,path!,path!.Count+1,out bool blocked);
+            Check(!blocked && path.Count==0 && nav.CanInteract(s,end,b),"blocked approach "+goal.Id);
         }
         Check(nav.Map.Loaded<=42,"bounded chunk cache");
         var alarm=Notice.ByKey("alarm");var letter=Notice.ByKey("letter");

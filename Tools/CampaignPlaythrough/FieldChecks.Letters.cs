@@ -5,9 +5,15 @@ internal sealed partial class FieldChecks
 {
     private void UseRoute(string target)
     {
-        Test((string)call("GoalPlace")==target,"next marker "+target);
+        tick(2);
+        Test((string)call("GoalPlace")==target && get("displayedStop") is Landmark actual && actual.Id==target,"next marker "+target);
         var button=(System.Windows.Controls.Button)w.FindName("RouteButton");
-        Test(button.IsVisible && button.IsEnabled && (string)button.Content=="К цели","route displayed");
+        bool here=call("Nearby") is Landmark contact && contact.Id==target;
+        string label=(string)button.Content;
+        Test(button.IsVisible && button.IsEnabled &&
+            (here ? label.EndsWith("  F") && (target!="harbour" || label=="Говорить  F") : label=="К цели"),
+            $"route displayed · {target} · {label}");
+        if(here)Test(((System.Windows.Controls.TextBlock)w.FindName("GoalDistance")).Text=="Рядом","already at target");
         button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
         int limit=1200;
         while(get("destination")!=null && limit-->0)tick(1);

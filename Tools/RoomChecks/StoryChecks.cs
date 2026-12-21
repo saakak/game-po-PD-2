@@ -13,6 +13,7 @@ internal static class StoryChecks
 
     public static void Run()
     {
+        BridgeChecks.Run();
         foreach(bool sky in new[]{true,false})
         for(int variant=0;variant<(sky?27:16);variant++)
         {
@@ -45,6 +46,10 @@ internal static class StoryChecks
         passenger.Flags.Add("door");
         Check(!passenger.TakeCoach(stops[0],stops[2]) && passenger.Coins==120,"coach rank");
         passenger.Rank=2;
+        Check(!passenger.TakeCoach(stops[0],stops[1]) && passenger.Coins==120,"no coach before discovery");
+        passenger.Flags.Add(Highway.Copper.Flag);
+        Check(!passenger.TakeCoach(stops[0],stops[2]) && passenger.Coins==120,"no skipping the second road");
+        passenger.Flags.Add(Highway.Rune.Flag);
         Check(passenger.TakeCoach(stops[0],stops[2]) && !passenger.TakeCoach(stops[0],stops[2]) &&
             passenger.Minutes==600 && passenger.Coins==90,"coach double charge");
         Check(passenger.Hire(stops[2]) && !passenger.Hire(stops[2]),"one rental");
@@ -170,7 +175,8 @@ internal static class StoryChecks
                         }
                         var e=f.Enemy.Position;
                         int range=Math.Abs(f.Player.X-e.X)+Math.Abs(f.Player.Y-e.Y);
-                        if(name=="Мечник" && f.Marked(f.Player)) f.Ability();
+                        if(f.HealAmount>0 && f.State.Hp*2<f.State.MaxHealth)Check(f.DressWound(),"перевязка");
+                    else if(name=="Мечник" && f.Marked(f.Player) && f.Foes.Any(e=>f.Affects(e,f.Player) && f.CounterAgainst(e)>0)) f.Ability();
                         else if(name=="Крюкарь" && f.Landing.HasValue){f.Ability();f.Select(e);}
                         else if(range<=f.AttackRange)
                         {

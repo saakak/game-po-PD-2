@@ -18,6 +18,8 @@ internal sealed partial record GuardPlan
         var plans=spire?TowerParty(floor):For(guardPost,key,depth,seal,trip);
         if(difficulty==JourneyDifficulty.Easy)
             return plans.Take(1).Select(p=>p with {Hp=(p.Hp*4+4)/5,Damage=(p.Damage*3+3)/4}).ToArray();
+        if(floor>=3 || depth>=2 || difficulty==JourneyDifficulty.Hard)
+            plans=plans.Select(g=>g with {Damage=g.Damage+1}).ToArray();
         if(difficulty!=JourneyDifficulty.Hard || site==null && depth==0)return plans;
         var kind=(spire?floor>20?BiomeType.HallOfTartarus:floor>10?BiomeType.SunkenTemple:BiomeType.ForgottenCatacombs:site?.Biome) switch
         {
@@ -56,6 +58,8 @@ internal sealed partial class CaveEncounter
         foe.BaseStats.MaxHp=hp;
         foe.CurrentHp=hp;
         int damage=(int)foe.BaseStats.Damage;
+        if(Shoots(foe))foe.BaseStats.AttackRange=Math.Max(5,foe.BaseStats.AttackRange);
+        if(!first && difficulty!=JourneyDifficulty.Easy)damage+=Math.Max(1,damage/8);
         foe.BaseStats.Damage=difficulty switch
         {
             JourneyDifficulty.Easy=>Math.Max(1,(damage*3+3)/4),

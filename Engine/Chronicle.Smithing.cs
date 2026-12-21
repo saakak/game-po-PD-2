@@ -4,7 +4,16 @@ public sealed partial class Chronicle
 {
     public const string Commission="Клинок Леты";
     public const int CommissionPay=120;
-    public const int SupplyPrice=18;
+    public const int SupplyPrice=42;
+    public const int StarterStock=2;
+    internal readonly record struct SmithQuote(int Day,int Bought)
+    {
+        internal int Price=>SupplyPrice+12*Math.Clamp(Bought,0,2);
+        internal int Next=>Bought>=1?SupplyPrice+24:SupplyPrice+12;
+    }
+    // Both stalls draw from the same day's shipment. Old saves have no ledger yet.
+    internal SmithQuote SupplyOffer=>new(Day,Get("stock.day")==Day?Get("stock.sold"):0);
+    public const int SmithMinutes=20;
     public bool ApprenticeEligible => Trade is "" or "Нет";
     public bool Smith => Trade=="Кузнец";
     public string PersonalWeapon => Name switch
@@ -12,7 +21,11 @@ public sealed partial class Chronicle
         "Мечник"=>"Дозорный меч", "Друид"=>"Серп рощи", _=>"Стальной крюк"
     };
     public int WeaponPower => 4+Math.Max(Name=="Мечник"?1:0,Get("Точность"));
-    public int TemperChance => Math.Min(100,80+10*Get("Техника"));
+    public int TemperChance => Math.Min(85,65+10*Get("Техника"));
+    internal int HeatChance(Metalwork grade)=>grade switch
+    {
+        Metalwork.Masterful=>100,Metalwork.Accurate=>TemperChance+10,_=>TemperChance
+    };
     public int Rent => Reputation>=3 ? 3 : 6;
     public bool HasStock => Get("Железо")>0 && Get("Уголь")>0;
     public Gear? OrderBlade => Bag.Find(g=>g.Name==Commission && g.Slot=="Заказ" && !g.Worn);
@@ -20,8 +33,8 @@ public sealed partial class Chronicle
     {
         if(!ApprenticeEligible || !Has("awake")) return false;
         Trade="Кузнец";
-        Add("Железо",3);
-        Add("Уголь",3);
+        Add("Железо",StarterStock);
+        Add("Уголь",StarterStock);
         Gain(25);
         return true;
     }
@@ -34,10 +47,14 @@ public sealed partial class Chronicle
         Add(skill);
         return true;
     }
-    public bool Supplies()
+    public bool Supplies()=>BuySupplies(SupplyOffer);
+    internal bool BuySupplies(SmithQuote offer)
     {
-        if(!Smith || Coins<SupplyPrice) return false;
-        Coins-=SupplyPrice;
+        if(Battle!=null || !Smith || offer!=SupplyOffer || Coins<offer.Price || offer.Bought is <0 or int.MaxValue ||
+            Get("Железо")==int.MaxValue || Get("Уголь")==int.MaxValue)return false;
+        Coins-=offer.Price;
+        Values["stock.day"]=Day;
+        Values["stock.sold"]=offer.Bought+1;
         Add("Железо");
         Add("Уголь");
         return true;
@@ -50,22 +67,27 @@ public sealed partial class Chronicle
         Energy=Math.Min(Energy,MaxEnergy);
         return true;
     }
-    public bool ForgePersonal()
+    public bool ForgePersonal()=>ForgePersonal(Metalwork.Standard);
+    internal bool ForgePersonal(Metalwork grade)
     {
         if(Battle!=null || !Smith || !HasStock || Coins<ForgeFee) return false;
         Coins-=ForgeFee;
         Add("Железо",-1);
-        Add("Уголь",-1);
-        Bag.Add(new Gear { Name=PersonalWeapon,Quality=GearQuality.Rare,Slot="Оружие",Power=WeaponPower });
+        if(grade==Metalwork.Standard)Add("Уголь",-1);
+        Bag.Add(new Gear { Name=PersonalWeapon,Quality=GearQuality.Rare,Slot="Оружие",
+            Power=WeaponPower+(grade==Metalwork.Masterful?1:0) });
+        Elapse(SmithMinutes);
         return true;
     }
-    public bool Temper(Gear item,Random random,out bool improved)
+    public bool Temper(Gear item,Random random,out bool improved)=>Temper(item,random,out improved,Metalwork.Standard);
+    internal bool Temper(Gear item,Random random,out bool improved,Metalwork grade)
     {
         improved=false;
         if(Battle!=null || !Smith || !HasStock || Coins<ForgeFee || item.Slot!="Оружие" || !Bag.Contains(item) || item.Durability<=0 || !item.AllowsHeat || item.Power>=HeatLimit(item)) return false;
         Coins-=ForgeFee;
         Add("Уголь",-1);
-        improved=random.Next(100)<TemperChance;
+        Elapse(SmithMinutes);
+        improved=random.Next(100)<HeatChance(grade);
         if(improved)
         {
             Add("Железо",-1);
@@ -81,8 +103,9 @@ public sealed partial class Chronicle
     }
     public bool ForgeOrder()
     {
-        if(!Smith || !Has("blade.taken") || Has("blade.paid") || Get("Заготовка Леты")!=1 || OrderBlade!=null) return false;
+        if(Battle!=null || !Smith || !Has("blade.taken") || Has("blade.paid") || Get("Заготовка Леты")!=1 || OrderBlade!=null) return false;
         Add("Заготовка Леты",-1);
+        Elapse(SmithMinutes);
         Bag.Add(new Gear {Name=Commission,Quality=GearQuality.Common,Slot="Заказ",Power=WeaponPower});
         return true;
     }

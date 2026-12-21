@@ -68,7 +68,7 @@ internal sealed partial class FieldChecks
             else Walk(78,25);
             Pin(site.Id);Pick("Пройти в коридор");
             int energy=State.Energy-State.DescentPrice(site);
-            bool recovery=false,quick=false,braced=false;
+            bool recovery=false,quick=false,braced=false,echo=false,injury=false;
             for(int i=1;i<=total;i++)
             {
                 Test(State.Hall?.Next==i && State.Hall?.Dungeon==site && State.BearId==cub,tag+" corridor "+i);
@@ -126,7 +126,7 @@ internal sealed partial class FieldChecks
                 {
                     var f=Combat;
                     int turn=f.State.Turn;
-                    AscentPilot.Turn(State,f,Tile,()=>KeyPress(Key.Q),()=>KeyPress(Key.E));
+                    AscentPilot.Turn(State,f,Tile,()=>KeyPress(Key.Q),()=>KeyPress(Key.E),()=>KeyPress(Key.T));
                     Test(f.State.Turn==turn+1 && f.State.Hp>0,$"{tag} {i} turn {t+1} health {f.State.Hp} · {f.Feedback}");
                     if(f.ArrivedThisTurn!=null)
                     {
@@ -136,6 +136,27 @@ internal sealed partial class FieldChecks
                             ReadyShot("arrived-"+site.Id+"-"+i);int n=f.Remaining;
                             Reload();Test(Combat.Remaining==n && Combat.Incoming==waiting-1,"wave after save");
                         }
+                    }
+                    if(!injury && f.BearDown && !f.Won)
+                    {
+                        injury=true;
+                        var skill=(Button)w.FindName("BattleSkill");
+                        Test(!skill.IsEnabled && skill.Content.ToString().Contains("ранен") &&
+                            !((Button)w.FindName("BattleMastery")).IsVisible,"no false bear commands");
+                        KeyPress(Key.E);KeyPress(Key.Q);
+                        Test(!f.Aiming && f.State.Turn==turn+1,"injury hotkeys do not cost a turn");
+                    }
+                    if(f.EchoActive && !echo)
+                    {
+                        echo=true;
+                        ReadyShot("summit-echo-"+name);
+                        var marks=f.Steps().Keys.Where(f.Marked).ToHashSet();
+                        var message=(TextBlock)w.FindName("FoeThreat");
+                        Test(message.Text.Contains("Эхо") && f.State.Floor>=25 && f.Resonating && marks.Any(f.EchoAt),
+                            "real echo sign "+tag);
+                        Reload();
+                        Test(Combat.EchoActive && Combat.State.Echo==f.State.Echo &&
+                             Combat.Steps().Keys.Where(Combat.Marked).ToHashSet().SetEquals(marks),"same echo and danger after restart");
                     }
                     if(f.State.QuickFollow && !quick)
                     {
@@ -190,7 +211,11 @@ internal sealed partial class FieldChecks
                     return row.Children.OfType<Image>().Single().Source!=null &&
                         row.Children.OfType<LabyrinthOfAncients.UI.CurrencyStrip>().Single().Value==State.Sale(good);
                 }),"boss drop images and resale values "+tag);
-            if(tower)Shot("summit-clear-"+name);
+            if(tower)
+            {
+                Test(echo==(mode!=JourneyDifficulty.Easy),"summit echo by difficulty "+tag);
+                Shot("summit-clear-"+name);
+            }
             Pick("Выйти на дорогу");Reload();
             Test(State.Completed(site) && State.BearId==cub && State.Difficulty==mode && Trail.Nearby(State,site.Door) &&
                 State.Descend(site)==null,tag+" complete "+total);

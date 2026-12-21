@@ -45,8 +45,9 @@ internal static class DungeonChecks
             h.Battle=null;h=Reload(h);
             for(int i=1;i<=site.Rooms.Length;i++)
             {
+                int entryHealth=h.JourneyHealth;
                 var f=h.Descend(site)??throw new InvalidOperationException("Blocked "+role+" "+site.Name+" "+i);
-                Check(f.State.Floor==i && f.Grid.Room.Chest!=null && !f.CanLoot && !h.TakeDungeonChest(f) &&
+                Check(f.State.Hp==entryHealth && f.State.Floor==i && f.Grid.Room.Chest!=null && !f.CanLoot && !h.TakeDungeonChest(f) &&
                     h.Energy==energy-fee && !h.LeaveDungeon(f) && h.BearId==bear,"no early loot");
                 var chest=f.Grid.Room.Chest!.Value;
                 string prefix=role+" "+site.Name+" "+i;
@@ -61,20 +62,10 @@ internal static class DungeonChecks
                         Check(f.Grid.Room.Chest==chest && f.State.Floor==i && f.State.Turn==1,prefix+" load");
                     }
                     if(f.Resonating)phase=true;
-                    if(role=="Крюкарь" && f.Landing.HasValue)
-                    {
-                        f.Ability();Check(f.Select(f.Enemy.Position),prefix+" pull");
-                    }
-                    else if(role=="Мечник" && f.Marked(f.Player))Check(f.Ability(),prefix+" guard");
-                    else if(f.AttackProblem==null)Check(f.Select(f.Enemy.Position),prefix+" attack");
-                    else if(f.Deployed && f.AttackProblem.Contains("Мороша"))Check(f.Ability(),prefix+" recall");
-                    else
-                    {
-                        var steps=f.Steps().Keys.Where(x=>x!=f.Player).OrderBy(x=>Math.Abs(x.X-f.Enemy.GridX)+Math.Abs(x.Y-f.Enemy.GridY)+(x==CaveEncounter.Trap && f.State.TrapArmed?2:0)).ToList();
-                        Check(steps.Count!=0 && f.Select(steps.First()),prefix+" approach");
-                    }
+                    AscentPilot.Turn(h,f,c=>Check(f.Select(c),prefix+" "+f.Feedback),()=>f.Ability(),
+                        ()=>f.AimMastery(),()=>Check(f.DressWound(),prefix+" heal"));
                 }
-                Check(f.Won && f.State.Hp>0 && (!f.IsKeeper || phase),prefix+" battle hp="+f.State.Hp+" foe="+f.State.EnemyHp);
+                Check(f.Won && f.State.Hp>0 && (!f.IsKeeper || phase),prefix+" battle entry="+entryHealth+" hp="+f.State.Hp+" foe="+f.State.EnemyHp+" turn="+f.State.Turn+" "+f.Feedback);
                 h=Reload(h);f=new CaveEncounter(h);
                 Check(f.Won && h.DepthOf(site)==i-1 && f.Grid.Room.Chest==chest,prefix+" manual exit");
                 void Walk(CaveEncounter room,GridPosition target)

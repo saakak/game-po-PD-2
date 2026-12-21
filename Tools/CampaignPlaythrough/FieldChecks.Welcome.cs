@@ -39,7 +39,7 @@ internal sealed partial class FieldChecks
             KeyPress(Key.Left);Test((int)get("currentPage")==0,"previous phrase");
             KeyPress(Key.D1);Talk("Эйра");KeyPress(Key.NumPad1);
             Test(!State.Has("awake"),"lore without training");
-            KeyPress(role=="Крюкарь"?Key.D3:Key.D1);
+            KeyPress(Key.D1);CampaignPlaythrough.Practice(role,key,tick);
             Test(State.Has("awake"),role+" real reply");
             Talk("Эйра");Shot("talk-trained-"+role);
             KeyPress(Key.D1);

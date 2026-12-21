@@ -14,7 +14,7 @@ public partial class MainWindow
     {
         var b=new Button{Content=Line(label,14,accent?"#CFFFF1":"#FFEAC6",true),Style=(Style)FindResource("SheetChoice"),
             Padding=new Thickness(5,6,5,6),Margin=new Thickness(2),MinHeight=36};
-        if(accent){b.Background=Ink("#19484B");b.BorderBrush=Ink("#5EC7A7");}
+        if(accent){b.Background=Ink("#235842");b.BorderBrush=Ink("#8AD68A");}
         AutomationProperties.SetName(b,label);
         b.Click+=(_,_)=>{onClick();SaveJourney();};
         return b;
@@ -51,12 +51,12 @@ public partial class MainWindow
             if(target==null)
             {
                 row.Children.Add(new Border{Child=layer,Margin=new Thickness(2),CornerRadius=new CornerRadius(5),
-                    BorderBrush=Ink("#344661"),BorderThickness=new Thickness(1),ToolTip=hint});
+                    BorderBrush=Ink("#8E6046"),BorderThickness=new Thickness(1),ToolTip=hint});
                 continue;
             }
             var b=new Button{Style=(Style)FindResource("SheetChoice"),Content=layer,Margin=new Thickness(2),Height=50,
                 VerticalContentAlignment=VerticalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Stretch,
-                Padding=new Thickness(3),BorderBrush=Ink(broken?"#FF7259":owned==null?"#47617A":ShadeOf(owned.Grade)),
+                Padding=new Thickness(3),BorderBrush=Ink(broken?"#FF7259":owned==null?"#916447":ShadeOf(owned.Grade)),
                 ToolTip=hint,Tag="equipped"};
             AutomationProperties.SetName(b,"Ячейка   ·   "+slot);
             b.Click+=(_,_)=>{gameAudio.PlayCue("page",gain:.55f);Rucksack(Pocket.Вещи,target.Key);};
@@ -99,6 +99,14 @@ public partial class MainWindow
         if(fight==null)
         {
             card.Children.Add(new Border{Height=5});
+            if(LocalBuyer() is {} buyer)
+            {
+                var sell=BagCommand(buyer=="forge"?"Продать   ·   Торн в Велисе":"Продать   ·   Мира в Тарве",()=>FindBuyer(buyer),true);
+                sell.ToolTip="Подойти к покупателю. Вещи останутся у тебя до подтверждения.";
+                card.Children.Add(sell);
+            }
+            else if(story.InPassage && story.Hall?.Shop(story)==true)
+                card.Children.Add(BagCommand("К торговке Сайре",()=>Approach("hall.shop"),true));
             card.Children.Add(BagCommand($"Развитие героя   +{story.Points}",TrainingPanel,story.Points>0));
             card.Children.Add(BagCommand("Заслуги гильдии",()=>GuildLedger(true)));
             card.Children.Add(BagCommand("Книга мастеров   +"+story.CraftPoints,TradeBook));
@@ -144,18 +152,18 @@ public partial class MainWindow
         root.ColumnDefinitions.Add(new ColumnDefinition());
         root.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(262)});
         Options.Children.Add(root);
-        root.Children.Add(Framed(TravellerCard(things),"#131F32","#695842",12));
+        root.Children.Add(Framed(TravellerCard(things),"#4B2D2A","#BC8757",12));
         var centre=new DockPanel{Margin=new Thickness(4,4,10,5)};
         Grid.SetColumn(centre,1);root.Children.Add(centre);
         var tabs=new UniformGrid{Rows=1,Margin=new Thickness(0,0,0,8)};
         DockPanel.SetDock(tabs,Dock.Top);centre.Children.Add(tabs);
         var details=new StackPanel();
-        var side=Framed(details,"#111C2E","#53677C",13);
+        var side=Framed(details,"#4B2C2B","#B47B4B",13);
         Grid.SetColumn(side,2);root.Children.Add(side);
         var cells=new UniformGrid{Columns=5,VerticalAlignment=VerticalAlignment.Top};
         var pane=new ScrollViewer{Content=cells,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=364};
-        var summary=Line("",14,"#A3BDCF");
+        var summary=Line("",14,"#F2CA9D");
         summary.Margin=new Thickness(3,8,2,2);
         var footer=new StackPanel{Orientation=Orientation.Horizontal};
         footer.Children.Add(summary);
@@ -170,8 +178,8 @@ public partial class MainWindow
                 bool on=entry==data;
                 tile.BorderThickness=new Thickness(on?3:1);
                 tile.BorderBrush=Ink(on?"#FFECA6":ShadeOf(data.Grade));
-                tile.Background=Ink(on?"#414452":data.Worn?"#163E40":data.Grade switch {
-                    GearQuality.Epic=>"#312B4E",GearQuality.Legendary=>"#4E3327",GearQuality.Rare=>"#173A53",_=>"#172436"});
+                tile.Background=Ink(on?"#764733":data.Worn?"#214937":data.Grade switch {
+                    GearQuality.Epic=>"#312B4E",GearQuality.Legendary=>"#4E3327",GearQuality.Rare=>"#173A53",_=>"#553432"});
             }
             details.Children.Clear();
             if(entry==null)
@@ -209,14 +217,6 @@ public partial class MainWindow
                 if(!item.Worn)GearNumbers(details,story.CompareWithWorn(item),true);
             }
             else details.Children.Add(Line(entry.Hint,15));
-            if(entry.Group==Pocket.Трофеи)
-            {
-                var good=Chronicle.Goods.Single(g=>g.Name==entry.Key);
-                var value=(int)Math.Min(int.MaxValue,(long)story.Sale(good)*entry.Count);
-                details.Children.Add(Line(entry.Count==1?"Выкуп":"За всё   ·   ×"+entry.Count,14,"#EFDBA8",true));
-                details.Children.Add(new CurrencyStrip(24,16,true){Value=value,Margin=new Thickness(0,4,0,8)});
-                details.Children.Add(Line("Мира в Тарве или Сайра в пути",14));
-            }
             if(item is {Durability:0})details.Children.Add(Line("Сломано",14,"#FF8973",true));
             else if(entry.Worn)details.Children.Add(Line(entry.Piece==null && entry.Key!="base"?"Активно":"Надето",14,"#6DDCC3",true));
             if(entry.Use!=null)
@@ -238,6 +238,24 @@ public partial class MainWindow
                 }));
             if(fight==null && entry.Group==Pocket.Задачи)
                 details.Children.Add(BagCommand("Журнал заданий",OpenJournal));
+
+            // Use the same price as the counter. Saira trades in trophies only.
+            var stock=entry.Group is Pocket.Сырьё or Pocket.Трофеи or Pocket.Запас
+                ? Chronicle.Goods.FirstOrDefault(g=>g.Name==entry.Key) : null;
+            int price=item!=null?story.GearBid(item):stock!=null?story.Sale(stock):0;
+            if(price>0)
+            {
+                bool whole=entry.Group==Pocket.Трофеи && entry.Count>1;
+                int value=whole?(int)Math.Min(int.MaxValue,(long)price*entry.Count):price;
+                var quote=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,7,0,1)};
+                quote.Children.Add(Line(whole?"За всё   ×"+entry.Count:entry.Count>1?"За 1 шт.":"Выкуп",14,"#EFDBA8",true));
+                quote.Children.Add(new CurrencyStrip(21,15,true){Tag="sale.bid",Value=value,Margin=new Thickness(9,0,0,0)});
+                details.Children.Add(quote);
+                string buyer=fight!=null?"Продажа после боя":
+                    entry.Group==Pocket.Трофеи && story.Hall?.Shop(story)==true?"Покупатель   ·   Сайра":
+                    "Торн в Велисе, Мира в Тарве";
+                details.Children.Add(Line(buyer,14));
+            }
         }
         foreach(var tab in Enum.GetValues<Pocket>())
         {
@@ -253,7 +271,7 @@ public partial class MainWindow
             void Stamp(string value,HorizontalAlignment align,string color)
             {
                 var t=Line(value,13,color,true);t.TextWrapping=TextWrapping.NoWrap;
-                layer.Children.Add(new Border{Child=t,Background=Ink("#EA121A2B"),Padding=new Thickness(4,0,4,0),
+                layer.Children.Add(new Border{Child=t,Background=Ink("#EA422331"),Padding=new Thickness(4,0,4,0),
                     CornerRadius=new CornerRadius(3),VerticalAlignment=VerticalAlignment.Bottom,HorizontalAlignment=align});
             }
             if(entry.Worn && entry.Piece?.Durability!=0)Stamp("✓",HorizontalAlignment.Left,"#6BF8C7");

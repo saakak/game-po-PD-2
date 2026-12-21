@@ -46,7 +46,8 @@ namespace LabyrinthOfAncients.Models
         GorgonSnake,
         GraveWalker, CursedKnight, OssuaryCaller,
         EmberImp, IronReaver, CinderMage, LavaGolem,
-        FallenSentinel, HaloArcher, DuskSeraph, MineWarden, EchoWraith
+        FallenSentinel, HaloArcher, DuskSeraph, MineWarden, EchoWraith,
+        Highwayman, Poacher
     }
 
     public enum BossType

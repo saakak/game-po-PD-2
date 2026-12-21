@@ -11,11 +11,13 @@ public partial class MainWindow
     private void BladeCard()
     {
         if(story.Has("blade.paid")) return;
-        Say(story.OrderBlade==null?"Выкуй тонкий меч у Торна. Лета ждёт в архиве. Материалы и аренда оплачены.":"Передай готовый клинок Лете в архиве.");
-        Say("Ур. 2   ·   Кузнец   ·   Без срока и штрафов. Опыт +70, репутация +2, ремесло +1.");
+        Say(story.OrderBlade==null?"Выкуй меч у Торна и отнеси в архив. Лета уже всё оплатила.":"Передай готовый клинок Лете в архиве.");
+        Say("Ур. 2   ·   Кузнец   ·   Без срока и штрафов\nОпыт +70   ·   Репутация +2   ·   Ремесло +1");
         if(!story.Has("blade.taken"))
             PriceTag(Choice("Принять заказ «Клинок Леты»",()=>{
-                if(story.TakeOrder()) FinishAction("Заготовка в сумке. Отправляйся к Торну.");
+                if(!story.TakeOrder())return;
+                story.FollowJob("");
+                FinishAction("Заготовка в сумке. Отправляйся к Торну.");
             }),Chronicle.CommissionPay,ToolArt("leta"),true);
     }
     private void Archive()
@@ -58,8 +60,8 @@ public partial class MainWindow
                 if(story.HandParcel()) FinishAction("Торн · Ставлю оттиск на бумаге. Верни её Рен на почте Тарвы.");
             });
         }
-        Say(story.Has("blade.paid") ? "Торн · Лета уже прислала благодарность за клинок." : story.Has("watch.paid") ? "Торн · Эти зарубки на жетоне оставил кто-то из наших. Лета нашла их в книге. Для неё на доске есть заказ." :
-            "Торн · Слышишь стук? Я уже отложил молот. Это под площадью, в старой шахте.");
+        Say(story.Has("blade.paid") ? "Торн · Лета уже прислала благодарность за клинок." : story.Has("watch.paid") ? "Торн · Лета узнала зарубки на жетоне. Видел её заказ?" :
+            "Торн · Молот лежит, а стук идёт из шахты под площадью.");
         if(!story.Has("awake"))
         {
             Choice("Где мне научиться драться?",()=>{
@@ -72,6 +74,14 @@ public partial class MainWindow
         else if(story.ApprenticeEligible) Choice("Стать учеником кузнеца",()=>SmithLesson(0));
         else if(story.Smith) Choice("Открыть кузницу",()=>Workshop());
         else if(story.Runist || story.FieldArtisan) Choice("Вернуться к кузнечному делу",()=>ConfirmProfession(Chronicle.SmithName));
+        var trade=Choice("Продать трофеи и вещи",()=>BrowseGoods(true,thorn:true));
+        int bid=story.TrophyPurse();
+        if(bid>0)
+        {
+            PriceTag(trade,bid,HudArt.Coins,true);
+            trade.ToolTip="За все трофеи   ·   "+Chronicle.Money(bid);
+        }
+        else Illustrated(trade,HudArt.Coins);
         if(story.Bag.Any(story.AcceptHeat))
             PriceTag(Choice("Заказать закалку",()=>{
                 Sheet("Закалка у Торна","Выбери оружие. Мои материалы. Без риска. Полчаса работы.");
@@ -102,9 +112,9 @@ public partial class MainWindow
         string[] actions=["Разогреть железо","Придать форму молотом","Закалить в масле"];
         Sheet("Урок Торна  ·  "+(step+1)+" из 3",step switch
         {
-            0=>"Торн · Холодная полоса треснет под молотом. Доведи её до вишнёвого цвета.",
-            1=>"Заготовка светится. Вытяни из неё ровную полосу, пока металл податлив.",
-            _=>"Торн · Кромка готова. Теперь пора охладить металл."
+            0=>"Сначала нагрей железо до красна.",
+            1=>"Теперь придай форму молотом.",
+            _=>"Остуди кромку в масле."
         });
         var station=PixelScene(Anvil("basic",step,2,step==1?1:0),648,192);
         PlayMini(.58,12,t=>station.Source=Anvil("basic",step,(int)(t*10)%6,
@@ -117,64 +127,93 @@ public partial class MainWindow
                     Say("Торн перехватил твою руку. Попробуй ещё раз. Материалы целы.");
                 }
                 else if(step<2){gameAudio.PlayCue(step==0?"forge-1":"forge-2");SmithLesson(step+1);}
-                else if(story.JoinSmiths()) Workshop("Ты теперь кузнец. Торн выдал три комплекта железа и угля.");
+                else if(story.JoinSmiths()) Workshop("Урок пройден. Железо ×2, уголь ×2.");
             });
         Back();
     }
 
-    private string Stock() => $"Железо ×{story.Get("Железо")}    Уголь ×{story.Get("Уголь")}    Кошелёк • {Chronicle.Money(story.Coins)}";
+    private void OfferStock(bool mira)
+    {
+        var offer=story.SupplyOffer;
+        string label=mira?"Железо и уголь":"Купить железо и уголь";
+        string next=offer.Next==offer.Price?"до завтра цена та же":$"следующий набор {Chronicle.Money(offer.Next)}";
+        var button=PriceTag(Choice(label+(offer.Bought>0?"   ·   Допоставка":""),()=>{
+            if(mira && story.HoursOpen==0 || !story.BuySupplies(offer))return;
+            if(mira)FinishAction("Мира выдала железо и уголь.");
+            else Workshop("Железо +1, уголь +1.");
+        },story.Smith && story.Coins>=offer.Price),offer.Price,HudArt.Forge);
+        button.ToolTip=$"У Торна и Миры общий запас, {next}. Утром снова {Chronicle.Money(Chronicle.SupplyPrice)}";
+        System.Windows.Controls.ToolTipService.SetShowOnDisabled(button,true);
+    }
+
     private void Workshop(string feedback="",string? finished=null)
     {
         bool home=story.Region=="Дом" && story.HomeForge;
-        Sheet(home?"Домашняя кузница":"Кузница Торна",Stock());
+        Sheet(home?"Домашняя кузница":"Кузница Торна");
         if(finished!=null)ShowPiece(finished);
-        if(feedback.Length>0)Say(feedback);
+        if(feedback.Length>0)Options.Children.Add(Line(feedback,16,"#FFE6A5",true));
+        if(!home && story.OrderBlade!=null)
+            Illustrated(Choice("Отнести клинок Лете",()=>Approach("archive")),HudArt.Book);
+        CurrencyCard($"Железо ×{story.Get("Железо")}    Уголь ×{story.Get("Уголь")}",story.Coins,
+            $"Ковка   ·   {Chronicle.SmithMinutes} мин.    Аренда   ·   "+(home?"бесплатно":Chronicle.Money(story.ForgeFee)));
+        DeadlineWarning(Chronicle.SmithMinutes);
         if(!home && story.Get("Заготовка Леты")>0)
         {
-            Illustrated(Choice("Ритм кузницы   ·   Клинок Леты и +1 уголь   ·   1 заготовка",()=>BeginRhythm(false)),ToolArt("leta"));
-            Choice("Выковать клинок Леты   ·   1 заготовка   ·   100%   ·   оплачено",ForgeWithoutRhythm);
+            Section("Клинок Леты   ·   заготовка и аренда оплачены");
+            var order=Illustrated(Choice("Ритм кузницы   ·   Клинок Леты   ·   +1 уголь",()=>BeginRhythm(false)),ToolArt("leta"));
+            order.Background=Ink("#255C45");
+            Choice("Выковать клинок Леты   ·   без игры",ForgeWithoutRhythm);
         }
-        Choice("Книга кузнеца   ·   Броня, талисманы и сплавы",DesignIndex);
-        if(!home)Choice("Домашняя кузница   ·   Печь и наковальня",Fixtures);
-        Say(home?"Домашняя ковка   ·   1 железо и 1 уголь. Без платы за аренду.":
-            $"Обычная ковка • 1 железо, 1 уголь, аренда {story.ForgeFee} медных. При репутации 3 и выше аренда вдвое дешевле.");
+        Section("Личное оружие   ·   1 железо + 1 уголь");
         bool stock=story.HasStock && story.Coins>=story.ForgeFee;
-        void MakeOwn(bool rhythmBonus)
+        if(!stock)
         {
-            if(!story.ForgePersonal()){Workshop("Проверь запас железа, угля и кошелёк.");return;}
-            if(rhythmBonus)story.Add("Уголь");
-            else gameAudio.PlayCue("forge-2");
-            Workshop(story.PersonalWeapon+" в сумке. Надень через I."+(rhythmBonus?" Сэкономлена мера угля.":""),"basic");
+            var reason=!story.HasStock?"Нужен комплект сырья":"Не хватает денег на аренду";
+            Options.Children.Add(Line(reason+(home?"   ·   Обратись к Торну в Велисе":""),14,"#FFBC8A",true));
         }
-        Illustrated(Choice($"Ковать вручную   ·   {story.PersonalWeapon}   ·   Ритм экономит уголь",()=>
+        if(!home && !stock)BuyStock();
+        void MakeOwn(Metalwork grade)
+        {
+            if(!story.ForgePersonal(grade)){Workshop("Проверь запас железа, угля и кошелёк.");return;}
+            if(grade==Metalwork.Standard)gameAudio.PlayCue("forge-2");
+            var weapon=story.Bag[^1];
+            string result=grade switch
+            {
+                Metalwork.Masterful=>"Мастерская работа! +1 к силе, уголь сохранён.",
+                Metalwork.Accurate=>"Уголь сохранён.",
+                _=>"Надень через I."
+            };
+            Workshop($"{weapon.Name}   ·   Атака +{weapon.Power}   ·   "+result,"basic");
+        }
+        Illustrated(Choice($"Ковать вручную   ·   {story.PersonalWeapon}   ·   до +{story.WeaponPower+1}",()=>
             ForgeRound(new SmithJob("basic",story.PersonalWeapon,
-                $"Железо ×1, уголь ×1, плата {story.ForgeFee} м. Точность сбережёт уголь.",MakeOwn,()=>Workshop())),stock),
+                $"1 железо + 1 уголь, аренда {story.ForgeFee} м. Успех сохраняет уголь. 3 ★ дают +1 к силе.",MakeOwn,()=>Workshop())),stock),
             ToolArt("basic"));
-        Choice($"Выковать • {story.PersonalWeapon}   +{story.WeaponPower} к атаке   ·   100%",()=>MakeOwn(false),stock);
+        Choice($"Выковать • {story.PersonalWeapon}   +{story.WeaponPower}   ·   без игры",()=>MakeOwn(Metalwork.Standard),stock);
         var item=story.Bag.Find(g=>g.Worn && g.Slot=="Оружие");
         if(item is {Durability:>0,AllowsHeat:true} && item.Power<story.HeatLimit(item))
         {
-            Say(home?"Улучшение   ·   Те же материалы. При неудаче сгорит только уголь.":
-                "Улучшение • те же материалы и аренда. При неудаче сгорят только уголь и плата за аренду. Оружие сохранится.");
+            Section("Закалка   ·   1 железо + 1 уголь");
+            Options.Children.Add(Line("Промах по шкале бесплатный. При неудачной закалке теряешь уголь"+(home?".":" и аренду."),14,"#FFDCAA"));
             string design=item.Blueprint??"basic";
-            void Improve(bool rhythmBonus)
+            void Improve(Metalwork grade)
             {
-                if(!story.Temper(item,Random.Shared,out var success)){ Workshop("Проверь снаряжение и материалы.");return; }
-                if(rhythmBonus)story.Add("Уголь");
+                if(!story.Temper(item,Random.Shared,out var success,grade)){Workshop("Проверь снаряжение и материалы.");return;}
                 gameAudio.PlayCue(success?"forge-2":"wood");
-                Workshop((success?$"Новая сила оружия +{item.Power}.":"Неудача. Железо и оружие целы.")+
-                    (rhythmBonus?" Уголь сохранён.":""),design);
+                Workshop(success?$"Закалено   ·   {item.Name}   +{item.Power}":"Неудача. Железо и оружие целы.",design);
             }
-            Choice($"Улучшить {item.Name}   +{item.Power} → +{Math.Min(story.HeatLimit(item),item.Power+2)}   ·   {story.TemperChance}%",()=>Improve(false),stock);
-            Choice($"Закалить вручную   ·   шанс {story.TemperChance}%   ·   сберечь уголь",()=>
+            int chance=story.HeatChance(Metalwork.Accurate),stars=ForgeBeat.StarsFor(design,true);
+            Illustrated(Choice($"Закалить вручную   ·   {chance}%   ·   {stars} ★ дают 100%",()=>
                 ForgeRound(new SmithJob(design,"Закалка",
-                    $"Железо ×1, уголь ×1, плата {story.ForgeFee} м. Шанс улучшения {story.TemperChance}%. Ритм сбережёт уголь даже при неудаче.",Improve,()=>Workshop())),stock);
+                    $"1 железо + 1 уголь, аренда {story.ForgeFee} м. Успех {chance}%, за {stars} ★ — 100%. При неудаче сгорит уголь, аренда не вернётся.",Improve,()=>Workshop(),Tempering:true)),stock),ToolArt(design));
+            Choice($"Улучшить {item.Name}   +{item.Power} → +{Math.Min(story.HeatLimit(item),item.Power+2)}   ·   {story.TemperChance}%   ·   без игры",()=>Improve(Metalwork.Standard),stock);
         }
-        if(!home)PriceTag(Choice("Купить железо и уголь",()=>{
-            if(story.Supplies()) Workshop("Приобретено по одной мере железа и угля.");
-        },story.Coins>=Chronicle.SupplyPrice),Chronicle.SupplyPrice,HudArt.Forge);
+        if(!home && stock)BuyStock();
+        void BuyStock()=>OfferStock(false);
+        Illustrated(Choice("Книга кузнеца   ·   Рецепты",DesignIndex),HudArt.Book);
+        if(!home)Choice("Домашняя кузница   ·   Печь и наковальня",Fixtures);
         if(!home && story.Rank>=2)Choice("Дом мастеров в Ирдене   ·   Клеймо и подкладки",()=>Approach("masters"));
-        Say("Очки ремесла • "+story.CraftPoints);
+        Section("Очки ремесла   ·   "+story.CraftPoints);
         foreach(var skill in new[]{"Техника","Точность"})
         {
             string bonus=skill=="Техника" ? "+10 п. п. к шансу улучшения" : "минимум +5 / +6 к атаке при ковке";
@@ -224,9 +263,13 @@ public partial class MainWindow
         var gear=story.Bag.Where(item=>item.Slot=="Оружие" && item.AllowsRune && item.Rune==0 && item.Durability>0).ToArray();
         if(gear.Length==0)
         {
-            Say("Редкому оружию сперва подними качество. Руны держатся с эпического.");
+            bool damaged=story.Bag.Any(g=>g.Slot==Chronicle.WeaponSlot && g.Durability==0 && g.Rune==0);
+            Say(damaged?"Сначала нужен ремонт у Лиана в Тарве.":"Руны держатся с эпического качества.");
+            if(damaged && story.Service==null)Choice("К Лиану на ремонт",()=>Approach("atelier"));
             if(story.Service!=null) Choice("Забрать заказ Лиана в Тарве",()=>Approach("atelier"));
             else if(story.Smith) Choice("В кузницу Торна",()=>Approach("forge"));
+            if(story.Has("blade.paid") && !story.Has("mine.taken"))
+                Choice("К Лете   ·   Продолжить без руны",()=>Approach("archive"));
         }
         foreach(var item in gear)
             Choice($"Нанести руну   ·   {item.Name}  +{item.Bonus} → +{item.Bonus+1}"+(item.Worn ? "   ·   Надето":""),()=>{

@@ -32,7 +32,7 @@ public partial class MainWindow
     private Landmark? pressedPlace;
     private double pressTime;
 
-    private Point FloorAt(Point pos) => new(camera.X+(pos.X-Viewport.ActualWidth/2)/TileSize,
+    private Point FloorAt(Point pos) => new(story.StreetX(story.GroundX(camera.X)+(pos.X-Viewport.ActualWidth/2)/TileSize),
         camera.Y+(pos.Y-ViewCentreY)/TileSize);
 
     // Keep the original world point for a tap. When dragging, recompute the
@@ -56,7 +56,7 @@ public partial class MainWindow
         if(!pointerDown)return null;
         if(!steering && (now-pressTime>=.15 || (cursor-pressedAt).LengthSquared>=36))steering=true;
         if(!steering)return null;
-        Vector delta=FloorAt(cursor)-Traveller;
+        Vector delta=story.Between(Traveller,FloorAt(cursor));
         double distance=delta.Length;
         const double stop=.14;
         if(distance<=stop)return new Vector();

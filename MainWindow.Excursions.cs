@@ -30,7 +30,8 @@ public partial class MainWindow
             Say("Ланн   ·   С восьми до шести здесь состязаются даже вестовые. Тренировка бесплатная. Первую победу отметят в гильдии, репутация +1.");
         int price=story.EntryPrice(e);
         string extra=e.Id==EncounterId.Challenge?"   ·   +1 очко ремесла":e.Id==EncounterId.Postern?"   ·   Перламутр и короткий путь":"";
-        Say($"Расход   ·   {price} энергии из {story.Energy}. За повторный вход в тот же день доплаты нет.\nУ выхода   ·   {Chronicle.Money(e.Purse)}, +{e.Xp} опыта, {e.Spoils}"+extra+".");
+        if(e.OnHighway)Say($"{price} энергии    ·    +{e.Xp} опыта    ·    {Chronicle.Money(e.Purse)}    ·    {e.Spoils}");
+        else Say($"Расход   ·   {price} энергии из {story.Energy}. За повторный вход в тот же день доплаты нет.\nУ выхода   ·   {Chronicle.Money(e.Purse)}, +{e.Xp} опыта, {e.Spoils}"+extra+".");
         if(story.Refusal(e) is {} reason)Say(reason);
         else Illustrated(Choice(e.Id switch
         {
@@ -45,7 +46,8 @@ public partial class MainWindow
             gameAudio.SetBiome(fight.Ambience,fight.IsKeeper);
             CloseSheet();DrawFight();
         }),HudArt.Sword);
-        if(e.IsOutdoor && e.Id!=EncounterId.Festival)
+        if(e.OnHighway)ResumeLink();
+        else if(e.IsOutdoor && e.Id!=EncounterId.Festival)
             Choice("Обойти   ·   Вернуться на главный тракт",()=>{
                 CloseSheet();
                 Walk(e.Id==EncounterId.Hound?77:142,25,null);
@@ -58,6 +60,10 @@ public partial class MainWindow
         Sheet(e.Name+"   ·   Победа");
         string feedback=e.Id switch
         {
+            EncounterId.CopperThieves=>"Из мешка выпали почтовые печати. Похоже, Тир узнал бы этих двоих.",
+            EncounterId.RuneThieves=>"У костра остались порванные платки. Обозы снова пройдут к воротам Ирдена.",
+            EncounterId.Cartguard=>"На щите выскоблен городской герб. Внутри шлема звенит осколок колокола.",
+            EncounterId.Windwatch=>"Латник опустил оружие. Из ущелья донёсся его собственный голос, зовущий на смену.",
             EncounterId.Hound when story.Ready(Notice.ByKey("hunt"))=>"На тропе снова стучат колёса. Отметь победу на доске Велиса, чтобы получить плату гильдии.",
             EncounterId.Hound=>"Путники вернулись к костру. Завтра караул снова выставит пост.",
             EncounterId.Lookout=>"Из колчана выпала янтарная бусина. Под ней инициал старого смотрителя.",
@@ -68,6 +74,7 @@ public partial class MainWindow
         };
         Say(feedback);
         CurrencyCard("Получено",e.Purse,$"+{e.Xp} опыта   ·   {e.Spoils}",true);
+        if(e.OnHighway)ResumeLink();
         Back();
     }
 

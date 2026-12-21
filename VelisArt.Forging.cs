@@ -2,157 +2,303 @@ namespace LabyrinthOfAncients;
 
 internal sealed partial class VelisArt
 {
-    // One silhouette supplies the workpiece, the catalogue, and the item in
-    // the bag. The small icon is sampled on a diagonal so the blade reads.
+    // Fit the turned silhouette, including curved tips, into the icon. Keep
+    // extra width across the flat so the bevel survives the small HUD sizes.
     internal void ToolIcon(string hero,string id)
     {
         var tool=new VelisArt(140,46);
         tool.Workpiece(42,23,hero,id,3);
-        for(int y=0;y<h;y++)
-        for(int x=0;x<w;x++)
+        const double across=1.36;
+        double left=double.MaxValue,top=left,right=double.MinValue,bottom=right;
+        for(int v=0;v<tool.h;v++)
+        for(int u=0;u<tool.w;u++)
         {
-            int u=(int)Math.Round(69+(x-w/2d-y+h/2d)*1.38);
-            int v=(int)Math.Round(23+(x-w/2d+y-h/2d)*1.38);
-            if(u>=0 && u<140 && v>=0 && v<46) pixels[y*w+x]=tool.pixels[v*140+u];
+            if(tool.pixels[v*tool.w+u]==0)continue;
+            double a=u+v*across,b=v*across-u;
+            left=Math.Min(left,a);right=Math.Max(right,a);
+            top=Math.Min(top,b);bottom=Math.Max(bottom,b);
+        }
+        double step=Math.Max((right-left)/(w-6),(bottom-top)/(h-6));
+        for(int pass=0;pass<2;pass++)
+        for(int y=1;y<h-1;y++)
+        for(int x=1;x<w-1;x++)
+        {
+            double a=(left+right+(2*x-w+1)*step)*.5;
+            double b=(top+bottom+(2*y-h+1)*step)*.5;
+            int u=(int)Math.Round((a-b)*.5),v=(int)Math.Round((a+b)*.5/across);
+            if((uint)u>=tool.w || (uint)v>=tool.h)continue;
+            int pixel=tool.pixels[v*tool.w+u];
+            if(pixel==0)continue;
+            if(pass==1)pixels[y*w+x]=pixel;
+            else if((pixel&0xffffff)!=WeaponInk)
+            {
+                Bar(x-1,y,3,1,WeaponInk);Bar(x,y-1,1,3,WeaponInk);
+            }
         }
     }
 
-    private static (int Light,int Metal,int Shade,int Gold,int Jewel) WeaponTones(string id)=>id switch
+    private static WeaponMetal WeaponTones(string id)=>id switch
         {
-            "vigil"=>(0xFFFFCD,0xF5C064,0x974737,0xFFEE9B,0x45FFCC),
-            "abysmal"=>(0xE2FFE7,0x37EDDC,0x1A5F94,0xFFF9C2,0xEA75DE),
-            "brand"=>(0xFFFFB8,0xFF7541,0xAB223B,0xF4C14C,0xF3453D),
-            "watchfire"=>(0xFFFEDF,0xE3A65B,0x9E493A,0xF6DB89,0xFF8A14),
-            "moonbow"=>(0xE5FFFF,0x87B2FF,0x385EB9,0xFFCC68,0x31FFE5),
-            "redsky"=>(0xFFEBDE,0xFF5968,0x931C51,0xFCC28C,0xFFBD37),
-            "zenith"=>(0xFFFFFF,0xFFE880,0xD07924,0xFFBE51,0xAB50D3),
-            "starter"=>(0xFFECB3,0xBBAC92,0x7C6757,0x9E7442,0x413D47),
-            "leta"=>(0xFFFFDF,0xF5D797,0xB17041,0xF3AE54,0xF26054),
-            "ore"=>(0xDBE9EB,0x7886A2,0x393955,0xC58042,0xF6833E),
-            "steel"=>(0xFFFFFF,0x9FE5F3,0x4275A0,0xA8CADA,0x239FBC),
-            "dawn"=>(0xFFF9B2,0xF99E58,0xA94735,0xFBCC68,0xA9273D),
-            "twin"=>(0xFFF2BE,0xEFAD7F,0x804466,0xF6934A,0xFA5340),
-            "echo"=>(0xF0FFEF,0x73EDDB,0x24649C,0xFFCA64,0x1DB2C7),
-            _=>(0xFFF9DD,0xB5CBDA,0x617292,0xECB356,0x429690)
+            "vigil"=>new(0xFFFFCD,0xF5C064,0x974737,0xFFEE9B,0x45FFCC),
+            "abysmal"=>new(0xE2FFE7,0x37EDDC,0x1A5F94,0xFFF9C2,0xEA75DE),
+            "brand"=>new(0xFFFFB8,0xFF7541,0xAB223B,0xF4C14C,0xF3453D),
+            "watchfire"=>new(0xFFFEDF,0xE3A65B,0x9E493A,0xF6DB89,0xFF8A14),
+            "moonbow"=>new(0xE5FFFF,0x87B2FF,0x385EB9,0xFFCC68,0x31FFE5),
+            "redsky"=>new(0xFFEBDE,0xFF5968,0x931C51,0xFCC28C,0xFFBD37),
+            "zenith"=>new(0xFFFFFF,0xFFE880,0xD07924,0xFFBE51,0xAB50D3),
+            "practice"=>new(0xEBFFFF,0x97B3CC,0x486087,0xEDAB56,0xA3F8FF),
+            "starter"=>new(0xFFF3CF,0xB7BAB2,0x6E686B,0xC68A46,0x684338),
+            "leta"=>new(0xFFFFDF,0xF5D797,0xB17041,0xF3AE54,0xF26054),
+            "ore"=>new(0xDBE9EB,0x7886A2,0x393955,0xC58042,0xF6833E),
+            "steel"=>new(0xFFFFFF,0x9FE5F3,0x4275A0,0xA8CADA,0x239FBC),
+            "dawn"=>new(0xFFF9B2,0xF99E58,0xA94735,0xFBCC68,0xA9273D),
+            "twin"=>new(0xFFF2BE,0xEFAD7F,0x804466,0xF6934A,0xFA5340),
+            "echo"=>new(0xF0FFEF,0x73EDDB,0x24649C,0xFFCA64,0x1DB2C7),
+            _=>new(0xFFF9DD,0xB5CBDA,0x617292,0xECB356,0x429690)
         };
 
     private void Workpiece(int x,int y,string hero,string id,int stage)
     {
-        const int edge=0x1C1727;
-        bool cold=stage==3;
-        var (light,metal,shade,gold,jewel)=WeaponTones(id);
-        if(!cold)(light,metal,shade)=stage==1?(0xFFF699,0xFFBC3A,0xDB4621):(0xFFE99B,0xFA6930,0xAD2C32);
-        if(stage==0)
-        {
-            Box(x+8,y-5,56,12,0xA83829,edge);
-            Bar(x+9,y-4,53,6,0xFC6E27);Bar(x+11,y-4,49,2,0xFFD356);
-            Bar(x+15,y+2,43,1,0xEE4B24);
-            Ray(x+52,y-4,4,8,0x9D3022);Ray(x+20,y-4,-3,8,0x9D3022);
-            return;
-        }
-        // Handle, leather wraps, pommel and tang.
-        int grip=hero=="Мечник"?29:35;
-        Box(x-grip,y-3,grip+4,7,cold?Wood:0x893735,edge);
-        Bar(x-grip+1,y-2,grip-1,2,cold?Oak:0xAF4825);
-        if(cold)
-        {
-            for(int i=4;i<grip;i+=5)Ray(x-i,y-2,-2,4,0x542B37);
-            Oval(x-grip,y,5,5,edge);Oval(x-grip,y,4,4,gold);
-            Oval(x-grip,y,2,2,jewel);Bar(x-grip-1,y-2,2,1,light);
-            for(int i=0;i<2;i++)Box(x-grip+4+i*(grip-11),y-4,4,9,gold,edge);
-        }
         bool sword=hero=="Мечник" || id=="leta";
-        int reach=id switch {"starter"=>60,"ore"=>75,"steel"=>90,"twin"=>84,"zenith" or "redsky" or "moonbow"=>92,"echo"=>89,"leta"=>72,_=>80};
-        if(stage==1)reach-=15;
-        if(!sword && stage>=2)
+        var design=PatternFor(id);
+        var m=stage switch
         {
-            // Different head geometry for the arcing sickle and the hooked
-            // grapnel. Concentric bands describe a single hooked blade.
-            bool crescent=hero=="Друид";
-            int span=reach-9;
-            Box(x-2,y-3,span-5,7,cold?gold:shade,edge);
-            Bar(x-1,y-2,span-7,1,light);
-            for(int i=1;i<6;i++)Box(x+8*i,y-4,4,9,metal,edge);
-            int lobes=crescent?1:2;
-            for(int side=0;side<lobes;side++)
-            {
-                int sign=side==0?-1:1;
-                for(int pass=0;pass<4;pass++)
-                for(int i=0;i<=68;i++)
-                {
-                    double t=i/68d;
-                    int dx=(int)Math.Round(span-12+16*Math.Sin(Math.PI*t)-t*t*(crescent?31:18));
-                    int dy=(int)Math.Round(sign*(crescent?17:15)*Math.Sin(t*2.15));
-                    int r=(int)Math.Round((crescent?6:5)*(1-t*.94));
-                    int thick=r-(pass==0?-1:pass==1?0:pass==2?1:2);
-                    if(thick<0)continue;
-                    int col=pass==0?edge:pass==1?shade:pass==2?metal:light;
-                    Oval(x+dx,y+dy+(pass>1?sign:0),thick,thick,col);
-                }
-            }
-            if(!crescent || id is "echo" or "twin")
-                Ray(x+span-7,y-1,16,0,metal,3);
-            Oval(x+span-10,y,6,6,edge);Oval(x+span-10,y,5,5,cold?gold:shade);
-            Oval(x+span-10,y,3,3,cold?jewel:light);
-        }
+            1=>new WeaponMetal(0xFFF9B2,0xFFBD3B,0xDB4621,0xF57B2B,0xFFE95F),
+            2=>new WeaponMetal(0xFFE99B,0xFA6930,0xAD2C32,0xFFAA42,0xFFDC64),
+            _=>WeaponTones(id)
+        };
+        bool cold=stage==3;
+        int grip=!sword?34:id=="starter"?24:29;
+        if(cold)WrappedHandle(x,y,grip,id,m);
         else
         {
-            for(int i=0;i<=reach;i++)
+            // The unmounted tang stays darker than the hot stock.
+            Box(x-grip,y-2,grip+4,5,0x812D35,WeaponInk);
+            Bar(x-grip+1,y-1,grip,1,0xDC5632);
+            Bar(x-10,y-2,12,4,m.Shade);Bar(x-7,y-2,8,2,m.Metal);
+        }
+        if(sword || stage==1)ForgedBlade(x,y,id,design,m,stage);
+        else ForgedHook(x,y,hero=="Друид",design,m,cold);
+        if(cold)Crossguard(x,y,id,design,m);
+    }
+
+    private void WrappedHandle(int x,int y,int length,string id,WeaponMetal m)
+    {
+        int start=x-length;
+        Box(start,y-4,length+2,9,0x55293A,WeaponInk);
+        Bar(start,y-3,length,5,Wood);Bar(start,y-3,length,2,Oak);
+        for(int i=start+6;i<x-4;i+=5)
+        {
+            Ray(i,y-3,-3,6,0x421F32);
+            Ray(i+1,y-3,-2,4,0xDA874B);
+            Ray(i+2,y-2,-2,5,0xA45236);
+        }
+        foreach(int ring in new[]{start+4,x-8})
+        {
+            Box(ring,y-5,4,11,m.Rim,WeaponInk);
+            Bar(ring+1,y-4,2,5,m.Gold);
+            Bar(ring+1,y-3,2,1,m.Light);Bar(ring+1,y+2,1,2,m.Gold);
+        }
+        if(id=="starter")
+        {
+            Box(start-4,y-5,8,11,m.Rim,WeaponInk);
+            Bar(start-3,y-4,6,4,m.Gold);Bar(start-3,y-4,5,1,m.Light);
+            Oval(start,y,2,2,m.Dark);Bar(start-1,y-1,2,2,m.Metal);
+        }
+        else Setting(start,y,5,m,id is "ore" or "twin" or "zenith" or "vigil");
+    }
+
+    // Concentric facets stand in for a stamped socket, bezel and cut stone.
+    private void Setting(int x,int y,int r,WeaponMetal m,bool pointed)
+    {
+        int gem=r-3;
+        for(int j=-r;j<=r;j++)
+        {
+            int a=Math.Abs(j);
+            int half=pointed?r-a:r-Math.Max(0,a-r/2);
+            Bar(x-half,y+j,2*half+1,1,WeaponInk);
+            if(a==r)continue;
+            Bar(x-half+1,y+j,2*half-1,1,j<0?m.Gold:m.Rim);
+            Bar(x-half+1,y+j,1,1,j<0?m.Light:m.Gold);
+            if(a>gem+1 || half<2)continue;
+            int k=gem+1-a;
+            Bar(x-k,y+j,k*2+1,1,m.Dark);
+            Bar(x-k+1,y+j,k*2-1,1,j>0?Alloy(m.Jewel,m.Shade):m.Jewel);
+            if(k>1)Bar(x-k+1,y+j,1,1,Alloy(m.Light,m.Jewel));
+        }
+        Bar(x-1,y-1,2,1,m.Light);Bar(x,y+r-1,2,1,m.Gold);
+    }
+
+    private void Crossguard(int x,int y,string id,WeaponPattern design,WeaponMetal m)
+    {
+        int arm=design.Guard;
+        for(int pass=0;pass<2;pass++)
+        for(int s=-1;s<=1;s+=2)
+        {
+            if(design.Winged)
             {
-                int radius=id switch
-                {
-                    "ore"=>i<14?9:i<51?7:Math.Max(1,9-(i-51)/3),
-                    "steel"=>i<12?6-i/3:3,
-                    "echo" or "moonbow" or "abysmal"=>5+(int)Math.Round(1.7*Math.Sin(i*.21)),
-                    "twin"=>i<15?9:7,
-                    "dawn" or "redsky" or "brand"=>i%13<3 && i is >20 and <62?7:5,
-                    "leta"=>i<12 || i is >47 and <56?6:4,
-                    _=>4
-                };
-                if(stage==1)radius=4;
-                int r=Math.Min(radius,(reach-i+1)/2);
-                int lift=id=="dawn"?-(int)Math.Round(Math.Pow(i/(double)reach,3)*8):0;
-                int mid=y+lift;
-                Bar(x+i,mid-r-1,1,2*r+3,edge);
-                Bar(x+i,mid-r,1,2*r+1,shade);
-                Bar(x+i,mid-r,1,r+1,metal);
-                Bar(x+i,mid-r,1,1,light);
-                if(cold && i%33 is >=10 and <=14 && r>=3)Bar(x+i,mid-r+1,1,r-1,light);
-                if(i>9 && i<reach-12 && r>2)Bar(x+i,mid,1,1,cold?jewel:light);
-                if(id=="twin" && i>18 && r>=2)
-                {
-                    Bar(x+i,mid+1,1,1,light);
-                    Bar(x+i,mid-1,1,2,edge);
-                }
+                Ray(x+1,y+s*4,12,s*5,pass==0?WeaponInk:m.Rim,pass==0?4:2);
+                Ray(x+2,y+s*4,12,s*5,m.Gold);
             }
+            for(int j=2;j<=arm;j++)
+            {
+                double t=(j-2d)/(arm-2);
+                int u=x+(int)Math.Round(design.Sweep*t*t),v=y+j*s;
+                int r=j<6?4:j==arm?1:j>=arm-3?3:2;
+                if(pass==0){Bar(u-r-1,v-1,2*r+3,3,WeaponInk);continue;}
+                Bar(u-r,v,2*r+1,1,m.Rim);
+                Bar(u-r,v,r+1,1,m.Gold);
+                Bar(u-r+1,v,1,1,j%7<3?m.Light:m.Gold);
+                if(j==arm-3)Bar(u-r,v,2*r+1,1,m.Dark);
+                if(j==arm-2)Bar(u-r,v,2*r,1,m.Light);
+                if(j==arm-1 && design.Winged)Bar(u,v,2,1,m.Jewel);
+            }
+        }
+        if(id=="starter")
+        {
+            Box(x-3,y-4,8,9,m.Rim,WeaponInk);Bar(x-2,y-3,6,3,m.Gold);
+            Oval(x+1,y,2,2,m.Dark);Bar(x,y-1,2,2,m.Metal);Bar(x,y-1,1,1,m.Light);
+        }
+        else Setting(x+1,y,design.Winged?8:7,m,id is "ore" or "twin" or "vigil" or "brand" or "zenith");
+    }
+
+    private void ForgedBlade(int x,int y,string id,WeaponPattern design,WeaponMetal m,int stage)
+    {
+        bool rough=stage==1,cold=stage==3;
+        int length=design.Reach-(rough?15:0);
+        // Keep a connected outline where a bevel steps in or the spine curves.
+        for(int pass=0;pass<2;pass++)
+        for(int i=0;i<=length;i++)
+        {
+            double t=i/(double)length;
+            int width=BladeRadius(id,i);
+            int r=rough?Math.Min(4+width/4,(length-i+2)/3):Math.Min(width,(length-i+1)/2);
+            int u=x+i,mid=y+design.Offset(t)/(rough?3:1);
+            if(pass==0){Bar(u-1,mid-r-1,3,2*r+3,WeaponInk);continue;}
+            for(int j=-r;j<=r;j++)
+            {
+                // Reflections cut across both bevels, but break at the fuller.
+                int band=i+j/2;
+                bool flash=band is >=21 and <25 or 27 or >=53 and <59 or 73;
+                int color=j<0?m.Metal:m.Shade;
+                if(j==-r)color=m.Light;
+                else if(j==r)color=m.Metal;
+                else if(j<-r/2 || flash && j<0)color=flash?m.Light:m.Glint;
+                else if(j>r/2 || flash)color=Alloy(m.Shade,m.Metal);
+                if(cold && id=="starter" && band is 23 or 24 or 41 && j<0)color=m.Shade;
+                if(rough && j>0 && (i+2*j)%13<2)color=m.Dark;
+                Bar(u,mid+j,1,1,color);
+            }
+            if(r<3 || i<5 || t>.8)continue;
+            if(!cold)
+            {
+                if(!rough)Bar(u,mid,1,1,m.Jewel);
+                continue;
+            }
+            if(id=="starter" && i>34)continue;
+            int groove=r>=6?1:0;
+            Bar(u,mid-groove,1,2*groove+1,m.Dark);
+            if(id=="twin")
+            {
+                Bar(u,mid-2,1,1,m.Light);Bar(u,mid+2,1,1,m.Gold);
+            }
+            else if(design.Winged || id is "steel" or "dawn" or "leta")
+                Bar(u,mid,1,1,i%12<2?m.Light:m.Jewel);
         }
         if(!cold)return;
-        int arm=id=="steel"?11:id=="ore"?16:14;
-        foreach(int sign in new[]{1,-1})
+        // A short gold collar separates the polished edge from the ricasso.
+        if(id!="starter")
         {
-            int bend=id switch{"dawn" or "echo"=>10,"ore"=>-6,"twin"=>7,_=>3};
-            Ray(x-2,y,0,sign*8,edge,5);
-            Ray(x-2,y+sign*7-2,bend,sign*(arm-7),edge,6);
-            Ray(x-1,y+sign*7-1,bend,sign*(arm-7),gold,4);
-            Bar(x-1,y+sign*5-3,4,7,gold);
-            Bar(x+bend,y+sign*arm,3,1,light);
-            if(id is "echo" or "twin" or "zenith" or "redsky" or "moonbow")Ray(x+1,y+sign*6,12,sign*3,gold,2);
-        }
-        Oval(x+1,y,7,7,edge);Oval(x+1,y,6,6,gold);
-        Oval(x+1,y,4,4,edge);Oval(x+1,y,3,3,jewel);
-        Bar(x,y-2,2,2,light);
-        if(sword && id is "leta" or "echo" or "vigil" or "watchfire" or "zenith")
-            for(int i=14;i<45;i+=9)
+            for(int s=-1;s<=1;s+=2)
             {
-                Ray(x+i,y,-3,-2,gold);Ray(x+i,y,3,-2,gold);
-                Ray(x+i,y,-3,2,gold);Ray(x+i,y,3,2,gold);
+                int side=BladeRadius(id,9)-1;
+                Ray(x+6,y+s*side,8,-s*side,m.Dark,2);
+                Ray(x+6,y+s*side,8,-s*side,m.Gold);
             }
+        }
+        if(id=="ore")
+        {
+            for(int i=19;i<48;i+=9)
+            {
+                Oval(x+i,y,2,2,m.Dark);
+                Bar(x+i-1,y-1,3,3,m.Rim);Bar(x+i-1,y-1,2,2,m.Gold);
+            }
+        }
+        else if(id is "brand" or "redsky" or "dawn")
+        {
+            for(int i=20;i<52;i+=9)
+            {
+                int mid=y+design.Offset(i/(double)length);
+                Ray(x+i,mid-2,4,2,m.Gold);Ray(x+i,mid+2,4,-2,m.Gold);
+                Bar(x+i+4,mid,1,1,m.Light);
+            }
+        }
+        else if(design.Winged || id=="leta")
+        {
+            int count=id is "zenith" or "watchfire"?4:id=="twin"?2:3;
+            for(int k=0;k<count;k++)
+            {
+                int i=21+10*k,mid=y+design.Offset(i/(double)length);
+                for(int j=-3;j<=3;j++)
+                {
+                    int r=3-Math.Abs(j);
+                    Bar(x+i+j,mid-r,1,2*r+1,m.Dark);
+                    Bar(x+i+j,mid-r,1,1,m.Gold);Bar(x+i+j,mid+r,1,1,m.Gold);
+                }
+                Bar(x+i-1,mid,3,1,m.Jewel);Bar(x+i,mid-1,1,1,m.Light);
+            }
+        }
+    }
+
+    private void ForgedHook(int x,int y,bool crescent,WeaponPattern design,WeaponMetal m,bool cold)
+    {
+        int hub=x+design.Reach-20;
+        Box(x-2,y-3,hub-x+3,7,m.Dark,WeaponInk);
+        Bar(x,y-2,hub-x,4,cold?m.Rim:m.Shade);
+        Bar(x,y-2,hub-x,1,cold?m.Gold:m.Light);
+        Bar(x,y,hub-x,1,m.Metal);
+        for(int i=x+12;i<hub-9;i+=9)
+        {
+            Box(i,y-4,5,9,m.Shade,WeaponInk);
+            Bar(i+1,y-3,3,4,m.Metal);Bar(i+1,y-2,3,1,m.Light);
+            Bar(i+1,y+2,3,1,cold?m.Gold:m.Metal);
+        }
+        // Taper the inside of each tine more quickly than the outside ridge.
+        for(int s=-1;s<=(crescent?-1:1);s+=2)
+        for(int pass=0;pass<4;pass++)
+        for(int i=0;i<=64;i++)
+        {
+            double t=i/64d;
+            int u=hub+(int)Math.Round(16*Math.Sin(Math.PI*t)-t*t*(crescent?31:18));
+            int v=y+s*(int)Math.Round((crescent?17:15)*Math.Sin(t*2.15));
+            int r=(int)Math.Round((crescent?6:5)*(1-t*.94));
+            int thick=r+1-pass;
+            if(thick<0)continue;
+            int col=pass switch {0=>WeaponInk,1=>m.Shade,2=>m.Metal,_=>i%23<6?m.Light:m.Glint};
+            Oval(u,v+(pass>1?s:0),thick,thick,col);
+        }
+        if(!crescent || design.Winged)
+        {
+            for(int i=0;i<20;i++)
+            {
+                int r=Math.Min(3,(20-i)/2);
+                Bar(hub+i,y-r-1,1,2*r+3,WeaponInk);
+                Bar(hub+i,y-r,1,2*r+1,m.Shade);
+                Bar(hub+i,y-r,1,r+1,m.Metal);Bar(hub+i,y-r,1,1,m.Light);
+            }
+        }
+        if(cold)Setting(hub,y,7,m,!crescent);
+        else
+        {
+            Oval(hub,y,6,6,m.Shade);Oval(hub,y,4,4,m.Metal);
+            Oval(hub,y,2,2,m.Light);
+        }
     }
 
     internal void ForgePlaque(string role,string id)
     {
-        Box(0,0,w,h,0x191B2F,0x916549);
-        Box(3,3,w-6,h-6,0x172636,0x583D37);
+        Box(0,0,w,h,0x37212D,0xC68A59);
+        Box(3,3,w-6,h-6,0x492931,0x825342);
         for(int i=0;i<2;i++)
         {
             int x=i==0?7:w-8;
@@ -161,6 +307,46 @@ internal sealed partial class VelisArt
             Oval(x,h/2,2,2,Honey);Bar(x,h/2,1,1,Cream);
         }
         Workpiece(w/2-24,h/2,role,id,3);
+    }
+
+    private void Quench(string role,string id,int frame)
+    {
+        // Lift the actual design off the anvil, its tip held in the bath.
+        // Sample back into the sprite so the diagonal leaves no pixel holes.
+        var tool=new VelisArt(140,46);
+        tool.Workpiece(42,23,role,id,3);
+        int tip=tool.w-1,tipY=0;
+        // A sabre ends above the tang. Pivot about the last column of the
+        // actual point, otherwise the arched edge floats above the water.
+        for(;tip>0;tip--)
+        {
+            int n=0;
+            for(int v=0;v<tool.h;v++)
+                if(tool.pixels[v*tool.w+tip]!=0){tipY+=v;n++;}
+            if(n!=0){tipY/=n;break;}
+        }
+        double tilt=.235+(23-tipY)*.009+.012*Math.Sin(frame*Math.PI/3);
+        double cos=Math.Cos(tilt),sin=Math.Sin(tilt);
+        int level=45+(frame is 2 or 3?2:frame is 0 or 5?0:1);
+        for(int y=0;y<52;y++)
+        for(int x=44;x<213;x++)
+        {
+            int u=(int)Math.Round(tip+(x-198)*cos+(y-level)*sin);
+            int v=(int)Math.Round(tipY+(y-level)*cos-(x-198)*sin);
+            if((uint)u>=tool.w || (uint)v>=tool.h || x>=178 && y>45)continue;
+            int pixel=tool.pixels[v*tool.w+u];
+            if(pixel!=0)pixels[y*w+x]=pixel;
+        }
+        Bar(179,46,31,1,0x78E5E8);Bar(185+frame,47,10,1,0xCBFFEC);
+        for(int i=0;i<6;i++)
+        {
+            int rise=(i*5+frame*5)%30;
+            int x=191+i*3-rise/4;
+            int r=1+(30-rise)/8;
+            Oval(x,44-rise,r,r,0xB9D8D6);
+            if(r>1)Oval(x-1,43-rise,r-1,r-1,0xE0EBDD);
+        }
+        Glow(193,40,19,0x6CEBF4,.20);
     }
 
     internal void SmithStation(string role,string id,int stage,int frame,int hit)
@@ -212,8 +398,17 @@ internal sealed partial class VelisArt
         }
         Box(46,38,119,8,0x827484,0x21182B);Bar(47,39,117,2,0xD9B18F);
         for(int i=0;i<5;i++){Ray(60+i*20,42,-3,2,0x605265);Bar(74+i*15,57,3,2,0xBA875C);}
-        Workpiece(78,34,role,id,stage);
-        int hx=102+stage*8,hy=hit==1?24:hit==2?18:8+Math.Abs(frame-3);
+        if(stage==0)
+        {
+            // The blank is still inside the furnace. Tongs reach out to the anvil.
+            Ray(18,34,51,-8,0x231A2A,4);Ray(20,33,49,-8,0xB4A5A4,2);
+            Box(9,31,33,6,0xE94A1E,0x75251B);Bar(10,32,31,2,0xFFE18B);
+            Glow(19,34,24+frame,0xFF732A,.46);
+            return;
+        }
+        if(stage==3)Quench(role,id,frame);
+        else Workpiece(78,34,role,id,stage);
+        int hx=102+stage*8,hy=hit switch {1=>24,2=>21,3=>15,4=>10,_=>8+Math.Abs(frame-3)};
         if(stage<3)
         {
             Ray(hx+4,hy-2,39,hit==1?-18:0,0x241828,6);
@@ -224,8 +419,8 @@ internal sealed partial class VelisArt
             Box(hx-11,hy-5,4,10,Stone,0x171421);Box(hx-2,hy-3,6,6,Wood,0xB88858);
             if(hit>0)for(int i=0;i<9;i++)
             {
-                int dx=(i-4)*(hit+2),dy=(i*5)%11;
-                Ray(hx+dx,31-dy,dx/3,-4,(i&1)==0?Cream:Sun,2);
+                int dx=(i-4)*(hit+2),dy=(i*5)%11+hit*2;
+                Ray(hx+dx,31-dy,dx/3,-5+hit,(i&1)==0?Cream:Sun,hit<3?2:1);
             }
         }
         Glow(19,37,28,0xFF7023,.35);

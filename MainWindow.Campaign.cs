@@ -8,9 +8,9 @@ public partial class MainWindow
 {
     private static string Specialty(string name) => name switch
     {
-        "Мечник"=>"Ближний бой • блок щитом и ответный удар",
-        "Друид"=>"Атака до 3 клеток • медвежонок Морош сражается рядом",
-        _=>"Атака до 4 клеток • притягивает врага на ловушки"
+        "Мечник"=>"Ближний бой   ·   Блокируй удар щитом и бей в ответ",
+        "Друид"=>"До 3 клеток   ·   Покорми Мороша дома и сражайся с ним",
+        _=>"До 4 клеток   ·   Стягивай врагов крюком на шипы"
     };
 
     private string GoalPlace()
@@ -54,8 +54,12 @@ public partial class MainWindow
         return story.OrderBlade==null ? "forge" : "archive";
     }
 
+    // A guild engraving is optional. Do not send the player to Sena if the
+    // only weapon is broken or cannot reach epic quality at the counter.
     private static bool NeedsGuildRune(Chronicle story) => story.Rank>=2 && !story.Has("inlay") &&
-        (story.Bag.Any(g=>g.Slot=="Оружие" && g.Rune==0) || story.Smith && !story.Bag.Any(g=>g.Slot=="Оружие"));
+        (story.Bag.Any(g=>g.Slot==Chronicle.WeaponSlot && g.Rune==0 && g.Durability>0 &&
+            (g.AllowsRune || story.CanPolish(g))) ||
+            story.Smith && !story.Bag.Any(g=>g.Slot==Chronicle.WeaponSlot));
 
     private string Goal() => JourneyObjective(story);
     private static string JourneyObjective(Chronicle story)
@@ -66,9 +70,9 @@ public partial class MainWindow
         if(!story.Has("awake"))
         {
             if(story.Name=="Друид" && !story.Has("cub.fed"))
-                return "Покорми Мороша в уголке героя дома. J — выбрать место.";
+                return "Покорми Мороша у миски дома.";
             string trial=story.Name switch { "Мечник"=>"блок щитом", "Крюкарь"=>"бросок крюка",_=>"зов Мороша" };
-            return (story.Region=="Дом" ? "Выйди из дома. " : "")+$"Пройди испытание Эйры • {trial}. J — маршрут.";
+            return (story.Region=="Дом" ? "Выйди из дома. " : "")+$"У колодца Эйра покажет {trial}.";
         }
         if(story.Service!=null && !(story.Investigating && story.NeedsRest && !story.Has("bell.fragment")))
             return $"Заказ готов   ·   {story.Service.Name}. Забери его у Лиана в Тарве. Ящик у двери открыт и ночью.";
@@ -80,19 +84,19 @@ public partial class MainWindow
         if(story.Has("mine.paid") && !story.Has("rift.heard")) return "Поднеси осколок к трещине на Старой площади Велиса.";
         if(story.HeardCall && !story.Has("rescue.paid")) return Chronicle.RescueName+"   ·   "+story.RescueStage+".";
         if(story.Has("rescue.paid") && !story.Has("nera.spoke")) return "Нэра ждёт справа от гильдии. Спроси, что она нашла в четвёртом фонаре.";
-        if(!story.Has("watch.taken")) return "Осмотри доску заказов на Старой площади и прими «Пропавший дозор». J — маршрут.";
+        if(!story.Has("watch.taken")) return "Старая площадь   ·   Возьми с доски «Пропавший дозор».";
         if(!story.Has("watch.paid"))
         {
             if(!story.Has("cave") && (story.Energy<25 || story.Name=="Друид" && story.BearHp<=0))
-                return "Перед пещерой отдохни в своей постели в Велисе. Сон восстанавливает силы и лечит Мороша.";
-            if(story.Has("watch.badge")) return "Отнеси жетон дозора в гильдию на Старой площади.";
-            if(!story.Has("door")) return "Подними засов восточной заставы. J → Засов заставы.";
-            return story.Has("cave") ? "Осмотри вещи в пещере звона и забери жетон." : "Войди в пещеру звона. Победи Восставшего и вынеси жетон через врата.";
+                return story.Name=="Друид"?"Выспись дома, чтобы восстановить силы и вылечить Мороша.":"Выспись дома, чтобы восстановить силы.";
+            if(story.Has("watch.badge")) return "Отнеси жетон Вельту. Гильдия на Старой площади.";
+            if(!story.Has("door")) return "Открой засов на востоке Велиса.";
+            return story.Has("cave") ? "Забери жетон у выхода из Пещеры звона." : "Пещера звона   ·   Победи Восставшего и выйди через арку.";
         }
         if(story.Has("blade.paid"))
         {
             if(story.MayCertify && (!story.Has("parcel.taken") || story.Has("parcel.paid")))
-                return "Вернись к Вельту в гильдию Велиса. Подтверди два заказа для ранга D и прохода в Ирден.";
+                return "Подтверди у Вельта ранг D для прохода в Ирден.";
             if(story.Has("parcel.paid"))
             {
                 if(!NeedsGuildRune(story)) return story.Has("mine.paid") ?
@@ -169,7 +173,14 @@ public partial class MainWindow
         if(story.HeardCall)
         {
             AskEira();
+            OfferPractice();
             return;
+        }
+        void OfferPractice()
+        {
+            if(story.Has("awake"))Choice("Перезвон   ·   Уроки Эйры",StudyList);
+            if(story.Has("awake") && EiraLesson.Available(story))
+                Choice("Повторить урок   ·   без награды",BeginEiraLesson);
         }
         void Origins()
         {
@@ -194,52 +205,45 @@ public partial class MainWindow
                 "Нэра увела дозор под площадь. С тех пор колокол звучит из-под земли.");
             if(!story.Has("watch.taken"))Choice("Проверю доску заказов",()=>Approach("board"));
             else if(story.Has("watch.badge") && !story.Has("watch.paid"))Choice("Отнесу жетон Вельту",()=>Approach("guild"));
+            OfferPractice();
             Origins();
             return;
         }
-        switch(story.Name)
+        if(!EiraLesson.Available(story))
         {
-            case "Мечник":
-                Say("Пропал весь дозор. Я отпущу тебя на поиски, если отобьёшь мой удар. Защищайся!");
-                Choice("Поднять щит",()=>PassTrial($"Щит • получено {CaveEncounter.GuardDamage(8)} вместо 8. В бою Q блокирует удар на один ход и наносит 12 в ответ."));
-                Choice("Рискнуть и замахнуться",()=>FinishAction("Удар прошёл на 8. Попробуй встретить его щитом."));
-                break;
-            case "Друид":
-                if(!story.Has("cub.fed")) Say("Сначала накорми медвежонка в своём уголке дома.");
-                else
-                {
-                    Say("Колокол сбивает Мороша со следа. Дай короткий свист — пусть идёт на твой голос.");
-                    Choice("Позвать Мороша свистом",()=>PassTrial("Q отзывает и возвращает Мороша. Повторный зов не лечит его."));
-                }
-                break;
-            default:
-                Say("Нужна мишень на прямой без стен. Подтяни её на шаг, до третьей клетки.");
-                Choice("Цель за стеной",()=>HookTrial(new(5,1),true));
-                Choice("Цель по диагонали",()=>HookTrial(new(4,2),false));
-                Choice("Цель в четырёх клетках справа",()=>HookTrial(new(5,1),false));
-                break;
+            Say(story.Has("cub.fed")?"Морошу нужен сон. Отдохните дома.":"Сначала накорми медвежонка в своём уголке дома.");
+            Choice("Пойти домой",()=>Approach("home"));
+        }
+        else
+        {
+            Say(story.Name switch
+            {
+                "Мечник"=>"Подойди к чучелу. Когда оно замахнётся, закройся щитом.",
+                "Друид"=>"Позови Мороша и ударьте по одной мишени.",
+                _=>"Подтяни мишень на шипы. Крюк летит по прямой."
+            });
+            Choice("Начать урок   ·   "+story.Technique,BeginEiraLesson);
         }
         Origins();
     }
 
-    private void HookTrial(GridPosition target,bool wall)
+    private void LessonResult(EiraLesson lesson)
     {
-        var grid=new GridManager();
-        if(wall) grid.Tiles[3,1].Type=TileType.Obstacle;
-        var end=CaveEncounter.Pull(grid,new(1,1),target,Array.Empty<UnitBase>());
-        if(end==new GridPosition(4,1)) PassTrial("Точно на метку. В бою нажми Q и выбери врага по прямой в 2–5 клетках.");
-        else FinishAction("Трос не дошёл до цели. Попробуй снова.");
-    }
-
-    private void PassTrial(string result)
-    {
-        if(!story.LearnFirst()) return;
-        gameAudio.PlayCue(story.Name switch {"Мечник"=>"shield","Друид"=>"bear-command",_=>"hook"});
-        Sheet("Ранг E  ·  "+story.Technique,"Ты готов. Возьми «Пропавший дозор» на доске Старой площади.");
-        Say(result);
+        if(lesson.Practice)
+        {
+            Sheet("Урок повторён",lesson.Note);
+            Choice("Ещё раз",BeginEiraLesson);
+            Back();
+            Conversation("mentor","Эйра");
+            return;
+        }
+        Sheet("Ранг E  ·  "+story.Technique,lesson.Note+(story.Has("watch.taken")?"":" Возьми «Пропавший дозор» на доске."));
         Options.Children.Add(Description(story.Name switch {"Мечник"=>HudArt.Shield,"Друид"=>HudArt.Paw,_=>HudArt.Hook},
             "Ранг E   ·   "+story.Technique,"Q   ·   Применить в бою",true));
-        Choice("Иду к доске",()=>Approach("board"));
+        if(story.Has("watch.taken"))
+            Choice("Продолжить дозор",()=>Approach(NextOnFoot(GoalPlace())));
+        else Choice("Иду к доске",()=>Approach("board"));
+        Choice("Вернуть удар врага   ·   Урок Перезвона",()=>StudyChime(ChimeVoice.Clear));
         Back();
         Conversation("mentor","Эйра");
     }
@@ -250,12 +254,16 @@ public partial class MainWindow
     private void WatchCard()
     {
         if(story.Has("watch.paid"))return;
-        Say(story.Has("watch.badge")?"Жетон найден. Отнеси его Вельту в гильдию на Старой площади.":
-            "Найди жетон в Пещере звона за восточной заставой. Верни его Вельту в гильдию.");
-        Say("Ур. 2   ·   Нужен первый приём   ·   Без срока и штрафов. Опыт +50, репутация +3.");
+        Say(story.Has("watch.badge")?"Сдай жетон Вельту в гильдии на Старой площади.":
+            story.Has("cave")?"Забери жетон у входа в Пещеру звона и отнеси Вельту.":
+            "Победи Восставшего в Пещере звона. Отнеси жетон Вельту.");
+        Say("Ур. 2   ·   Первый приём   ·   Без срока и штрафов\nОпыт +50   ·   Репутация +3");
         if(!story.Has("watch.taken"))
             PriceTag(Choice("Принять заказ «Пропавший дозор»",()=>{
-                if(story.TakeWatch()) FinishAction("Заказ принят. Отслеживай цель в журнале J.");
+                if(!story.TakeWatch())return;
+                story.FollowJob("");
+                FinishAction(!story.Has("awake")?"Заказ принят   ·   Сначала урок Эйры":
+                    story.Has("door")?"Заказ принят   ·   К Пещере звона":"Заказ принят   ·   К восточной заставе");
             }),Chronicle.WatchPay,HudArt.Order,true);
     }
     private void Guild()
@@ -291,18 +299,18 @@ public partial class MainWindow
             Choice("Сдать жетон дозора",()=>{
                 if(!story.DeliverBadge()) return;
                 gameAudio.PlayCue("gold");
-                Sheet("Жетон возвращён","Вельт · Царапины на жетоне складываются в слова «Мы слышим вас». На доске есть заказ Леты. Покажи его Торну.");
+                Sheet("Жетон возвращён","Вельт · Спасибо! Лета оставила заказ на доске.");
+                Say("Царапины на жетоне складываются в слова «Мы слышим вас».");
                 CurrencyCard("Награда получена",Chronicle.WatchPay,"Репутация +3   ·   Опыт +50",true);
-                if(!showing && !story.Has("map.crypt")) Say("Вельт · За мостом на Тарву от дороги уходит тропинка на север. В склепе у арки висели медные ленты. Погляди, чьи там имена.");
-                if(showing) Say("Теперь через Esc можно выбрать эпизод «Три печати» или продолжить путь к кузнецу.");
+                if(!showing && !story.Has("map.crypt")) Say("Вельт · За мостом на Тарву сверни на север. На лентах у склепа есть имена.");
+                if(showing) Say("Быстрый переход   ·   Esc → «Три печати».");
                 Choice("К доске за заказом Леты",()=>Approach("board"));
+                OfferTrophyRoute();
                 Back();Conversation("guild","Вельт");
             });
     }
-    private void JournalQuests()
+    private void JournalLetter()
     {
-        NoticeJournal();
-        Section("Поручения и открытия");
         if(story.LetterAvailable)
         {
             var goal=story.LetterGoal;
@@ -322,6 +330,12 @@ public partial class MainWindow
                 });
             }
         }
+    }
+
+    private void JournalQuests()
+    {
+        NoticeJournal(true);
+        JournalLetter();
         if(story.SeekingSeals)
         {
             Options.Children.Add(Description(HudArt.Bell,"Дверь Орена   ·   "+story.SealStatus,

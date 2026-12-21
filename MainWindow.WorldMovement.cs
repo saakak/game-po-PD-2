@@ -34,7 +34,7 @@ public partial class MainWindow
         camera=navigation.Spawn(story,position);
         story.X=camera.X; story.Y=camera.Y;
         lookLeft=bearLeft=bearWalking=false;
-        bearStride=0;
+        walkCycle=bearStride=plantTime=0;
         bearPosition=camera;
         bearTrail.Clear();
         if(story.Name=="Друид")
@@ -43,7 +43,7 @@ public partial class MainWindow
             foreach(var offset in new[]{new Vector(-gap,0),new Vector(gap,0),new Vector(0,-gap),
                 new Vector(0,gap),new Vector(-1,0),new Vector(1,0),new Vector(0,-1),new Vector(0,1)})
             {
-                var spot=camera+offset;
+                var spot=story.Shift(camera,offset);
                 if(!navigation.CanStand(story,spot) || !navigation.Clear(story,camera,spot)) continue;
                 bearPosition=spot;
                 break;
@@ -54,7 +54,7 @@ public partial class MainWindow
     private Point bearPosition;
     private Queue<Point> bearTrail=new();
     private double BearGap => story.BearStage switch {0=>1,1=>1.35,2=>1.65,_=>1.95};
-    private double BearDepth => Math.Abs(bearPosition.X-story.X)<BearGap && bearPosition.Y-story.Y<2.1
+    private double BearDepth => Math.Abs(story.GroundX(bearPosition.X)-story.GroundX(story.X))<BearGap && bearPosition.Y-story.Y<2.1
         ? Math.Min(story.Y-.001,bearPosition.Y) : bearPosition.Y;
 
     private void MoveWorld(Vector input,double dt)
@@ -66,6 +66,7 @@ public partial class MainWindow
         double budget=dt*(showing ? 9 : story.Pace);
         var before=Traveller;
         Point next=before;
+        double walked=-1;
         if(pointerDown && SteerPointer(Seconds,budget) is Vector direction)
         {
             route.Clear(); destination=null;
@@ -79,7 +80,7 @@ public partial class MainWindow
         }
         else if(route.Count>0)
         {
-            next=navigation.Follow(story,before,route,budget,out bool blocked);
+            next=navigation.Follow(story,before,route,budget,out bool blocked,out walked);
             if(blocked) { destination=null; Tell("Проход закрыт."); }
         }
         else if(destination is Landmark target)
@@ -87,33 +88,66 @@ public partial class MainWindow
             destination=null;
             if(!LocalPlaces().Concat(Neighbours()).Contains(target))
                 Tell("Цель больше недоступна. Проверь журнал.");
-            else if(navigation.CanInteract(story,before,PositionOf(target))) Visit(target);
+            else if(navigation.CanInteract(story,before,PositionOf(target))) ArriveAtStop(target);
             else Tell("Не удаётся подойти");
             return;
         }
 
+        var previousRoad=story.Road;
         story.X=next.X; story.Y=next.Y;
-        if(Math.Abs(next.X-before.X)>.0001)lookLeft=next.X<before.X;
-        double distance=(next-before).Length;
+        Vector travelled=story.Between(before,next);
+        if(Math.Abs(travelled.X)>.0001)lookLeft=travelled.X<0;
+        double distance=travelled.Length;
         if(distance>0)
         {
-            story.WalkTime(distance);
-            walkCycle+=distance;
-            if(walkCycle>=1)
+            story.WalkTime(walked<0?story.ClockDistance(before,next):walked);
+            if(previousRoad!=story.Road)
             {
-                walkCycle--;
+                if(story.Road is {} road)
+                {
+                    if(destination==null)story.RoadDestination=null;
+                    bool east=travelled.X>0;
+                    Tell(road.Title+"   ·   "+(east?road.East+"  →":"←  "+road.West)+"   ·   M  Карта");
+                }
+                else
+                {
+                    if(previousRoad!=null && story.ReachedRoadEnd(previousRoad))
+                    {
+                        gameAudio.PlayCue("resonance",gain:.65f);
+                        Tell($"Открыта повозка   ·   {previousRoad.West} ↔ {previousRoad.East}");
+                    }
+                    if(destination==null || Highway.Side(story.X)==Highway.Side(destination.X))
+                        story.RoadDestination=null;
+                }
+                SaveJourney();
+            }
+            if(story.Region=="Долина" && story.Road==null && story.Y is >57 and <61)
+            {
+                var coast=Byways.Coast(story.X<100?Byways.Copper:Byways.Rune);
+                bool opened=Byways.Footpaths(story,coast.Channel);
+                if(coast.Light(story))SignalLit(coast,opened);
+            }
+            // A stride contains two ground contacts. Advance from the
+            // distance actually travelled, even when sliding along a wall.
+            double phase=2*walkCycle+distance;
+            bool landed=(int)phase!=(int)(2*walkCycle);
+            walkCycle=phase*.5%1;
+            plantTime=story.Mounted?0:.068;
+            if(landed)
+            {
                 char tile=land.Tile(story.Region,WorldNavigation.Cell(story.X),WorldNavigation.Cell(story.Y));
                 gameAudio.PlayStep(story.Mounted ? "hooves" : story.Region=="Дом" || tile is 'b' or '+' || tile=='~' ? "floorboards" :
                     story.InChambers ? "stone" : "step");
             }
         }
+        else plantTime=Math.Max(0,plantTime-dt);
         var lastBear=bearPosition;
         if(story.Name=="Друид" && (distance>0 || bearTrail.Count>0)) FollowTraveller(before,next,budget);
-        var bearDelta=bearPosition-lastBear;
+        var bearDelta=story.Between(lastBear,bearPosition);
         bearWalking=bearDelta.LengthSquared>1e-8;
-        if(bearWalking)bearStride=(bearStride+bearDelta.Length)%1;
+        if(bearWalking)bearStride=(bearStride+bearDelta.Length*.5)%1;
         if(Math.Abs(bearDelta.X)>.0001)bearLeft=bearDelta.X<0;
-        camera+=(next-camera)*(1-Math.Exp(-11*dt));
+        camera=story.Shift(camera,story.Between(camera,next)*(1-Math.Exp(-11*dt)));
         land.Warm(story);
         DrawProvince(distance>0);
     }
@@ -121,8 +155,8 @@ public partial class MainWindow
     private void FollowTraveller(Point before,Point next,double budget)
     {
         // Follow the traveller's footsteps instead of drawing the cub through a wall.
-        if(before!=next && (bearTrail.Count==0 || (bearTrail.Last()-before).Length>.1)) bearTrail.Enqueue(before);
-        double gap=(bearPosition-next).Length-BearGap;
+        if(before!=next && (bearTrail.Count==0 || story.Between(before,bearTrail.Last()).Length>.1)) bearTrail.Enqueue(before);
+        double gap=story.Between(next,bearPosition).Length-BearGap;
         if(gap<=.01 && bearTrail.Count<Math.Ceiling(BearGap*10)+3) return;
         // Catch up after corners, even if the traveller is already standing
         // still. Follow the actual route; never interpolate across a wall.

@@ -92,6 +92,22 @@ internal readonly struct MotionInk(DrawingContext dc,double pixel)
         }
     }
 
+    internal void Arrow(Point start,Point end,double t)
+    {
+        if(t is <0 or >1)return;
+        var axis=Direction(start,end);
+        var across=new Vector(-axis.Y,axis.X)*pixel;
+        var head=start+(end-start)*t;
+        var tail=head-axis*(pixel*9);
+        Line(tail,head,Edge,2.4);
+        Line(tail,head,Gold,1.1);
+        for(int i=-1;i<=1;i+=2)
+        {
+            Line(head,head-axis*(pixel*2.7)+across*(i*1.6),Snow,1.2);
+            Line(tail+axis*(pixel*2),tail+across*(i*1.5),Lava,1.2);
+        }
+    }
+
     internal void Dart(Point start,Point end,double t,int color,bool leaf=false)
     {
         if(t is <0 or >1)return;

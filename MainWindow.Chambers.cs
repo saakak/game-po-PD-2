@@ -28,7 +28,8 @@ public partial class MainWindow
             var target=new Rect(Math.Round(at.X-left*Scale),Math.Round(at.Y-top*Scale),width*Scale,height*Scale);
             if(view.IntersectsWith(target)) dc.DrawImage(Art(id,width,height,painter),target);
         }
-        char At(int x,int y)=>land.Tile(story.Region,x,y);
+        bool extended=SealMap.Extended(story);
+        char At(int x,int y)=>SealMap.Deck(land.Tile(story.Region,x,y),extended);
         bool Open(int x,int y)=>At(x,y) is 'b' or 'p' && !SealMap.Locked(story,x,y);
         for(int j=1;j<SealMap.Height;j++)
         for(int i=1;i<SealMap.Width;i++)
@@ -56,6 +57,18 @@ public partial class MainWindow
                 }));
             }
         }
+        // Inlay one direction sign across both lanes, above all deck tiles.
+        if(extended)
+        {
+            void Arrow(double x,double y,bool vertical,int offset)
+            {
+                int pulse=(phase+offset)%4;
+                Stamp($"span/{sky}/{vertical}/{pulse}",16,16,a=>a.SpanMark(sky,vertical,pulse),
+                    Pixel(Screen(x,y)),8,8);
+            }
+            if(sky){Arrow(14,15.5,false,0);Arrow(12,15.5,false,2);}
+            else {Arrow(18,5.5,false,0);Arrow(21.5,8,true,2);}
+        }
         foreach(var landmark in LocalPlaces())
         {
             var p=Pixel(PlaceAnchor(landmark));
@@ -76,6 +89,8 @@ public partial class MainWindow
                     Stamp("belltower/True/"+phase,51,50,a=>a.BellTower(true,phase),p,25,43);
                 else if(id=="fireBack")
                     Stamp($"elevator/{phase}",57,56,a=>a.ReturnLift(phase),p,28,49);
+                else if(id is "harp" or "winch")
+                    Stamp($"span/{sky}/{extended}/{phase}/post",41,42,a=>a.SpanPost(sky,extended,phase),p,20,36);
                 else if(id=="watchman")
                     Stamp("lantern",27,42,a=>a.Lantern(),p,12,35);
                 else if(id is "glass" or "valves")

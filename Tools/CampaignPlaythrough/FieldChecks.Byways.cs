@@ -10,6 +10,8 @@ internal sealed partial class FieldChecks
         PickDifficulty("Мечник",JourneyDifficulty.Medium);
         var nav=(WorldNavigation)get("navigation");
         var sites=State.Routes.ToArray();
+        Test(State.Has(Byways.Storm) && Byways.Coasts[0].Lit(State) && !Byways.Coasts[1].Lit(State),
+            "journey to Tarva lights only the copper coast");
         void FindTrader()
         {
             Go("Сайра · Дорожная лавка");
@@ -30,10 +32,42 @@ internal sealed partial class FieldChecks
             var site=Byways.Lock(State,c);
             bool west=c==Byways.Copper;
             int x=west?82:120;
+            var coast=Byways.Coast(c);
+            if(!west)
+            {
+                Walk(116,36);
+                Test(!nav.CanStand(State,new Point(c,36)) && !nav.CanStand(State,new Point(c,14)),"storm before east crossing");
+                Shot("ford-closed-east");
+            }
+            Walk(c,Byways.CoastCross);
+            Test(coast.Lit(State) && nav.CanStand(State,new Point(c,36)) && nav.CanStand(State,new Point(c,14)),
+                "both footbridges opened by the signal "+c);
+            Reload();Shot("coast-signal-"+c);
+            Test(coast.Lit(State) && new Point(State.X,State.Y)==new Point(c,Byways.CoastCross),"reload on the causeway");
+            Go(coast.Beacon.Title);
+            Pick("На поиски груза");Hike();
+            Test(Trail.Nearby(State,coast.Cargo),"walk from beacon to cargo");
+            Back();Shot("coast-cache-"+c);
+            Go(coast.Cargo.Title);
+            string item=west?coast.First:coast.Second;
+            int count=State.Get(item);
+            Pick("Забрать   ·   "+item);
+            Reload();
+            Test(coast.Looted(State) && State.Get(item)==count+1 && !coast.Take(State,coast.First) &&
+                !coast.Take(State,coast.Second) && State.Get(item)==count+1,"one bundle on coast "+c);
             Walk(x,25);Shot("ford-raised-"+c);
             Test(!nav.CanStand(State,new Point(c,25)) && !Byways.Open(State,c),"raised bridge "+c);
             Go(west?"Переправа · Медный":"Переправа · Дорога");
             Shot("ford-routes-"+c);
+            if(west)
+            {
+                Pick("Через дамбу");tick(2);
+                Test(get("displayedStop") is Landmark {Id:"map.walk",Title:"Дамба"} &&
+                    ((List<Point>)get("guideLine")).Last()==new Point(c+2,Byways.CoastCross),"follow sign to southern dam");
+                Hike();
+                Test(State.X==c+2 && State.Y==Byways.CoastCross,"crossed by choice at sign");
+                Walk(x,25);Go("Переправа · Медный");
+            }
             Pick("По северной тропе");Hike();
             Test(State.Y==14 && State.X==(west?c+2:c-1),"northern detour "+c);
             Shot("ford-north-"+c);

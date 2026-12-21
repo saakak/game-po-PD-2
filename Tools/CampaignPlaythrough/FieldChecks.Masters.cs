@@ -43,13 +43,13 @@ internal sealed partial class FieldChecks
         Pick("Собрать сырьё по рецепту");Pick("Стёганка возчика");Shot("order-quilt");
         Test(State.Coins==cash && Option("Купить комплект"),"quote without purchase");
         Pick("Купить комплект");
-        Test(State.Coins==cash-21 && State.Get("Полотно")==2 && State.Get("Кожа")==1 && !Option("Купить комплект"),"bought missing materials once");
+        Test(State.Coins==cash-35 && State.Get("Полотно")==2 && State.Get("Кожа")==1 && !Option("Купить комплект"),"bought missing materials once");
         Pick("К прилавку Миры");Pick("Продать трофеи");Pick("Полотно");Pick("Продать ×1");Back();
         Go("Тарва · Лавка");Pick("Собрать сырьё");Pick("Стёганка возчика");
-        Test(Option("Купить комплект   ·   6 м."),"one unit needed after resale");
+        Test(Option("Купить комплект   ·   10 м."),"one unit needed after resale");
         Pick("Купить комплект");Pick("К списку рецептов");Pick("Куртка лоцмана");Shot("order-sail");Back();
         Reload();
-        Test(State.Get("Полотно")==2 && State.Get("Кожа")==1 && State.Coins==cash-25,"basket survives reload");
+        Test(State.Get("Полотно")==2 && State.Get("Кожа")==1 && State.Coins==cash-43,"basket survives reload");
         Go("Кузница Торна");Pick("Открыть кузницу");Pick("Книга кузнеца");Pick("Броня");Pick("Стёганка возчика");Pick("Создать изделие");Back();
         KeyPress(Key.I);Pick("Надеть   ·   Стёганка");Back();
         var id=State.Bag.Single(x=>x.Worn).Id;
@@ -77,7 +77,12 @@ internal sealed partial class FieldChecks
                 where a!=b && m[a]+m[b]==State.WorkGoal select (a,b)).First();
             Pick("Груз "+(pair.b+1));
             Test(State.Minutes==start+45 && State.CraftPoints==points+1 && !Option("Практика у весов"),"verified practice "+i);
-            if(i==0){Pick("Изучить   ·   Высокая сталь");Shot("masters-trained");}
+            if(i==0)
+            {
+                tick(9);
+                Test(Options.Children.OfType<System.Windows.Controls.Viewbox>().Any(),"balanced scales remain visible");
+                Shot("masters-balanced");Pick("Изучить   ·   Высокая сталь");Shot("masters-trained");
+            }
             Back();
             if(i==0)
             {

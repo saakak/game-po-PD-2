@@ -69,7 +69,12 @@ internal sealed partial class FieldChecks
             RankUp("A");
             Test(State.Badge=="A" && State.Ended && State.BearId==bear && State.UniqueOrders==Notice.All.Length &&
                  State.Contracts.Values.All(job=>job.State==JobState.Paid && job.Wins==1) &&
-                 Excursion.Events.All(e=>State.Get("wins."+e.Id)==1),"all merits, single rewards and same companion "+role);
+                 Excursion.Events.Where(e=>!e.OnHighway).All(e=>State.Get("wins."+e.Id)==1),
+                 "all merits, single rewards and same companion "+role);
+            // Highway encounters can be walked past. This campaign never
+            // opted in. RoadFights verifies the separate single payout.
+            Test(Excursion.Events.Where(e=>e.OnHighway).All(e=>State.Get("wins."+e.Id)==0),
+                "no unintended roadside rewards for A "+role);
             KeyPress(Key.I);Pick("Заслуги гильдии");Shot("honours-"+role);Back();
             KeyPress(Key.J);Pick("Отслеживать «Третий рожок»");Reload();
             Test(State.CurrentJob()?.Place=="mailNorth","letter pinned at A "+role);

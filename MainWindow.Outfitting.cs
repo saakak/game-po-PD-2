@@ -77,8 +77,9 @@ public partial class MainWindow
         bool weapon=plan.Slot==Chronicle.WeaponSlot;
         if(weapon)ShowPiece(plan.Id);
         Options.Children.Add(Description(DesignArt(plan),plan.Effects(),
-            $"Успех 100%   ·   Аренда {cost} м.   ·   В кошельке {Chronicle.Money(story.Coins)}"+
+            (plan.Rune?"":$"{Chronicle.SmithMinutes} мин.   ·   ")+$"Успех 100%   ·   Аренда {cost} м.   ·   В кошельке {Chronicle.Money(story.Coins)}"+
             (plan.Unique?"\nУникальная вещь. Можно собрать один раз за кампанию.":""),true,44));
+        if(!plan.Rune)DeadlineWarning(Chronicle.SmithMinutes);
         Section("Сырьё   ·   есть / нужно");
         foreach(var (name,amount) in plan.Materials)
         {
@@ -123,12 +124,12 @@ public partial class MainWindow
         }
         if(!story.Has("made."+plan.Id))Say($"Первое изделие   ·   +{10*plan.Tier} опыта"+(plan.Tier>1?"   ·   +1 очко ремесла":""));
         if(story.Coins<cost)Say("Не хватает денег на аренду.");
-        string saved=plan.Materials.Any(m=>m.Item=="Уголь")?"Уголь":plan.Materials.Last().Item;
-        void Craft(bool byHand)
+        void Craft(bool byHand,Metalwork grade=Metalwork.Standard)
         {
-            if(!story.Make(plan,inputs)){ ReviewDesign(plan,[]);return; }
+            if(!story.Make(plan,inputs,grade)){ ReviewDesign(plan,[]);return; }
             string bonus="";
-            if(byHand && weapon){story.Add(saved);bonus=$"   ·   Возврат сырья ×1   ·   {saved}";}
+            if(byHand && weapon)
+                bonus=grade==Metalwork.Masterful?$"   ·   Сохранено ×1   ·   {plan.ReturnMaterial}":"   ·   Без возврата сырья";
             else
             {
                 if(byHand && story.Flags.Add("hand."+plan.Id)){story.Gain(10);bonus="   ·   Сборка +10 опыта";}
@@ -141,9 +142,10 @@ public partial class MainWindow
         {
             string materials=string.Join(", ",plan.Materials.Select(m=>$"{m.Item} ×{m.Count}"));
             string parts=inputs.Length>0?" Отмеченные вещи будут разобраны.":"";
-            Illustrated(Choice($"Ковать вручную   ·   экономия ×1   ·   {saved}"+(inputs.Length>0?"   ·   разобрать отмеченные вещи":""),
-                ()=>ForgeRound(new SmithJob(plan.Id,plan.Title,$"{materials}, плата {cost} м.{parts} Возврат за ритм ×1   ·   {saved}.",
-                    Craft,()=>ReviewDesign(plan,picked))),canMake),ToolArt(plan.Id));
+            string refund=$"{ForgeBeat.StarsFor(plan.Id,false)} ★ вернут {plan.ReturnMaterial} ×1";
+            Illustrated(Choice($"Ковать вручную   ·   {refund}"+(inputs.Length>0?"   ·   разобрать отмеченные вещи":""),
+                ()=>ForgeRound(new SmithJob(plan.Id,plan.Title,$"{materials}, плата {cost} м.{parts} {refund}.",
+                    grade=>Craft(grade!=Metalwork.Standard,grade),()=>ReviewDesign(plan,picked))),canMake),ToolArt(plan.Id));
         }
         if(!weapon)
             Illustrated(Choice("Собрать по образцу"+(!story.Has("hand."+plan.Id)?"   ·   +10 опыта за первую ручную сборку":"")+

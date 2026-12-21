@@ -32,7 +32,7 @@ public sealed partial class Chronicle
     };
 
     internal bool LearnBench(string trade,WorkshopPuzzle puzzle) =>
-        AtBench(trade) && puzzle.Recipe==0 && puzzle.Liquid==(trade==Alchemist) &&
+        AtBench(trade) && puzzle.Recipe==0 && puzzle.ShiftDay==0 && puzzle.Liquid==(trade==Alchemist) &&
         !Has(TradeMark(trade)+".lesson") && puzzle.Claim() && Flags.Add(TradeMark(trade)+".lesson");
 
     internal bool CanLearnField(string skill)
@@ -63,7 +63,7 @@ public sealed partial class Chronicle
 
     internal bool BenchPractice(WorkshopPuzzle puzzle)
     {
-        if(!FieldArtisan || !AtBench(Trade) || CompletedPractice || puzzle.Recipe!=0 ||
+        if(!FieldArtisan || !AtBench(Trade) || CompletedPractice || puzzle.Recipe!=0 || puzzle.ShiftDay!=Day ||
             puzzle.Liquid!=(Trade==Alchemist) || !puzzle.Claim())return false;
         Elapse(45);
         Values["college.day"]=Day;

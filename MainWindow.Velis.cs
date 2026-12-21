@@ -54,6 +54,13 @@ public partial class MainWindow
         PlacePrompt.Visibility=compact && near!=null ? Visibility.Visible:Visibility.Collapsed;
         if(!compact || near==null) return;
         string title=near.Id=="door" && story.Has("door")?"Восточная застава":RoadDungeon.Find(near.Id) is {} site?"Вход в подземелье · "+site.Name:near.Title;
+        if(near.Art=="road.fight")
+        {
+            var fightSite=RoadThreat.ById[near.Id].Trip;
+            title=story.Closed(fightSite)?"Путь свободен":$"{near.Title}   ·   Бой ур. {fightSite.Level}";
+        }
+        else if(near.OnRoad && !navigation.CanInteract(story,Traveller,PositionOf(near)))
+            title="Подойти   ·   "+title;
         if(promptTitle!=title)
         {
             promptTitle=title;
@@ -67,16 +74,21 @@ public partial class MainWindow
             ? Math.Min(at.Y,player.Y) : at.Y;
         double clearance=near.Id switch
         {
+            _ when near.Art=="road.fight"=>201,
+            _ when near.Art=="river"=>194,
+            _ when near.Art=="road"=>TrailStop.ById[near.Id].Kind==Wayside.Mill?303:193,
             _ when WatchLight.Find(near.Id)!=null=>221,
             RoadDungeon.Spire=>308,
+            "copper.fire" or "rune.fire"=>210,
+            "copper.crate" or "rune.crate"=>136,
             _ when RoadDungeon.Find(near.Id)!=null=>151,
             "hall.in" or "hall.out" or "hall.shop"=>164,
-            "glass" or "valves" or "float" or "tideMark" or "westLight"=>148,
+            "glass" or "valves" or "harp" or "winch" or "float" or "tideMark" or "westLight"=>148,
             "fireglass" or "bunk"=>162,
             "stair" or "heart" or "prism" or "choir" or "kiln" or "ember" or "belowBack" or "skyBack" or "fireBack"=>176,
             _=>102
         };
-        Canvas.SetTop(PlacePrompt,Math.Max(4,Math.Round(anchor-clearance*WorldScale.ScaleY)));
+        Canvas.SetTop(PlacePrompt,Math.Max(HudHeader.Margin.Top+HudHeader.ActualHeight+6,Math.Round(anchor-clearance*WorldScale.ScaleY)));
     }
 
     // Prepare the actual landing view during the fare preview. A cancellation
@@ -92,6 +104,43 @@ public partial class MainWindow
             Math.Min(RoadEnd/8,(int)Math.Ceiling((width-left)/block)-1),Math.Min(Byways.South/8,(int)Math.Ceiling((height-top)/block)-1));
     }
 
+    private void PrepareLandscape(Rect view,int left,int top,int right,int bottom,double localX)
+    {
+        // A wheel flick can go straight to the widest lens. Request only the
+        // union of that footprint and the walking margin in the same LRU.
+        int pixels=MinimumPixels;
+        double width=WorldFrame.ActualWidth*Scale/pixels;
+        double height=WorldFrame.ActualHeight*Scale/pixels;
+        var wide=new Rect(Math.Round(localX*TileSize-width/2)/Scale,
+            Math.Round(camera.Y*TileSize-QuarterViewY(localX,camera.Y,height))/Scale,
+            width/Scale,height/Scale);
+        const int span=MeadowCache.Block;
+        left=Math.Min(left-1,(int)Math.Floor(wide.Left/span));
+        top=Math.Min(top-1,(int)Math.Floor(wide.Top/span));
+        right=Math.Max(right+1,(int)Math.Ceiling(wide.Right/span)-1);
+        bottom=Math.Max(bottom+1,(int)Math.Ceiling(wide.Bottom/span)-1);
+        meadow.Warm(Math.Max(-4,left),Math.Max(0,top),Math.Min(RoadEnd/8,right),Math.Min(Byways.South/8,bottom));
+
+        // The procedural shoreline has its own layer. Build at most one
+        // nearby strip (or pier sprite) per frame before it enters the view.
+        if(wide.Top>115 || wide.Right<4*Tile || wide.Left>68*Tile || view.Contains(wide))return;
+        for(int x=5;x<68;x+=7)
+        {
+            var strip=new Rect(x*Tile-8,55,112,60);
+            if(!wide.IntersectsWith(strip) || view.IntersectsWith(strip))continue;
+            if(quarterSprites.ContainsKey("shore-velis/"+x))continue;
+            LakeStrip(x);
+            return;
+        }
+        var pier=new Rect(NorthBank.PierX*Tile-87,5,129,111);
+        if(!wide.IntersectsWith(pier) || view.IntersectsWith(pier))return;
+        if(!quarterSprites.ContainsKey("lake-pier"))PierArt();
+        else if(!quarterSprites.ContainsKey("lake-boat"))BoatArt();
+    }
+    private BitmapSource LakeStrip(int x)=>Art("shore-velis/"+x,112,60,a=>a.LakeShore(x*Tile-8));
+    private BitmapSource PierArt()=>Art("lake-pier",52,88,a=>a.LakePier());
+    private BitmapSource BoatArt()=>Art("lake-boat",56,39,a=>a.LakeBoat());
+
     private bool ObscuresTraveller(double x,double front,double depth,double radius)
     {
         bool Behind(Point unit)=>unit.Y<front && unit.Y>front-depth && Math.Abs(unit.X-x)<radius;
@@ -101,12 +150,12 @@ public partial class MainWindow
         return false;
     }
 
-    private void DrawQuarter(DrawingContext dc,bool moving)
+    private void DrawQuarter(DrawingContext dc,bool moving,double localX,bool drawHero)
     {
         var topLeft=Screen(-32,North-.5);
         var bottomRight=Screen(RoadEnd+.5,Byways.South+.5);
         if(topLeft.Y>Viewport.ActualHeight || bottomRight.Y<0 || bottomRight.X<0) return;
-        var origin=Screen(0,0);
+        var origin=new Point(Viewport.ActualWidth*.5-localX*TileSize,ViewCentreY-camera.Y*TileSize);
         int ox=(int)Math.Round(origin.X),oy=(int)Math.Round(origin.Y);
         // Test in art pixels before constructing a sprite key or depth layer.
         // Leave the actual drawing clip in place for partially visible objects.
@@ -116,10 +165,20 @@ public partial class MainWindow
             x<=view.Right && x+width>=view.Left && y<=view.Bottom && y+height>=view.Top;
         dc.PushClip(new RectangleGeometry(new Rect(ox-32*TileSize,oy+(North-.5)*TileSize,
             (RoadEnd+32.5)*TileSize,(Byways.South-North+1)*TileSize)));
-        void Put(BitmapSource image,int x,int y)
+        var tone=LightPhase;
+        var upcoming=story.Minutes%60>=56 ? story.Hour switch
+        {
+            5 or 17=>SkyTone.Sunset,
+            18=>SkyTone.Night,
+            _=>SkyTone.Day
+        } : SkyTone.Day;
+        void Put(BitmapSource image,int x,int y)=>Paint(image,x,y,NightDetail.None);
+        void Paint(BitmapSource image,int x,int y,NightDetail detail)
         {
             var bounds=new Rect(ox+x*Scale,oy+y*Scale,image.PixelWidth*Scale,image.PixelHeight*Scale);
-            if(bounds.IntersectsWith(new Rect(Viewport.RenderSize))) dc.DrawImage(Lit(image),bounds);
+            if(!bounds.IntersectsWith(new Rect(Viewport.RenderSize)))return;
+            dc.DrawImage(DuskPalette.For(image,tone,detail),bounds);
+            if(upcoming!=SkyTone.Day && DuskPalette.Prepare(image,upcoming,detail))upcoming=SkyTone.Day;
         }
         void ShadeAt(int x,int y,int rx,int ry)
         {
@@ -135,14 +194,8 @@ public partial class MainWindow
         for(int x=colMin;x<=colMax;x++)
         for(int y=rowMin;y<=rowMax;y++)
             Put(meadow.Draw(x,y),x*block,y*block);
-        meadow.Warm(Math.Max(-4,colMin-1),Math.Max(0,rowMin-1),Math.Min(RoadEnd/8,colMax+1),Math.Min(Byways.South/8,rowMax+1));
+        PrepareLandscape(view,colMin,rowMin,colMax,rowMax,localX);
 
-        if(camera.X+Viewport.ActualWidth/TileSize/2>RoadEnd-1)
-            for(int row=4;row<=46;row++)
-            {
-                Put(Art("bank0",16,16,a=>a.River(0)),RoadEnd*Tile+3,row*Tile-8);
-                if(row%3==0) Put(Art("reed1",21,20,a=>a.Reeds(false)),RoadEnd*Tile-6,row*Tile-18);
-            }
         if(Visible(WellX*Tile-75,25*Tile-59,151,119))Put(Art("plaza",151,119,a=>a.Ring()),WellX*Tile-75,25*Tile-59);
         int tick=(int)(Seconds*6);
         if(view.Left<9*Tile)
@@ -151,6 +204,13 @@ public partial class MainWindow
             int pulse=(tick/2+i)%4;
             int x=(int)(Bank(i)*Tile)-39+i*13%19;
             if(Visible(x,i*Tile,16,10))Put(Art("water"+pulse,16,10,a=>a.Ripple(pulse)),x,i*Tile);
+        }
+        if(LightPhase==SkyTone.Night && view.Left<5*Tile)
+        {
+            // Reflections touch water only, behind reeds and the bridge deck.
+            int shimmer=tick/2%6;
+            if(Visible(5,20*Tile,33,62))
+                Paint(Art("moonlight/"+shimmer,33,62,a=>a.MoonPath(shimmer)),5,20*Tile,NightDetail.None);
         }
         if(view.Left<9*Tile)
         foreach(int y in new[]{16,19,23,28,31,34,37})
@@ -167,7 +227,7 @@ public partial class MainWindow
         void Layer(double depth,Action draw)=>layers.Add((depth,layers.Count,draw));
         void Person(string name,double x,double y,int pose)
         {
-            if(Visible(x*Tile-17,y*Tile+FeetPixels-26,34,30))WorldActor(name,x,y,pose,Layer,ShadeAt,Put);
+            if(Visible(x*Tile-17,y*Tile+FeetPixels-26,34,30))WorldActor(name,x,y,pose,Layer,ShadeAt,Paint);
         }
         void Facade(Building house,Action paint)
         {
@@ -216,13 +276,13 @@ public partial class MainWindow
                     var (width,height)=VelisArt.BearSize(story.BearStage);
                     Protect(bearPosition,BearDepth,width,height,ref bearMask);
                 }
-                if(tx>150 && variety>3) Put(Art("lilac"+tone,46,55,a=>a.Lilac(tone)),tx*Tile-22,ty*Tile-46);
-                else if(tx>=116 && variety>2 || variety==5) Put(Art("pine"+tone,46,55,a=>a.Pine(tone)),tx*Tile-22,ty*Tile-46);
-                else if(variety<4)Put(Art("copse"+variety,46,55,a=>a.Copse(variety)),tx*Tile-22,ty*Tile-46);
+                if(tx>150 && variety>3) Paint(Art("lilac"+tone,46,55,a=>a.Lilac(tone)),tx*Tile-22,ty*Tile-46,NightDetail.Crown);
+                else if(tx>=116 && variety>2 || variety==5) Paint(Art("pine"+tone,46,55,a=>a.Pine(tone)),tx*Tile-22,ty*Tile-46,NightDetail.Crown);
+                else if(variety<4)Paint(Art("copse"+variety,46,55,a=>a.Copse(variety)),tx*Tile-22,ty*Tile-46,NightDetail.Crown);
                 else
                 {
                     int kind=variety==7 || ty<=13 && variety==8?0:variety==10?2:1;
-                    Put(Art("tree"+kind,46,55,a=>a.Tree(kind)),tx*Tile-22,ty*Tile-46);
+                    Paint(Art("tree"+kind,46,55,a=>a.Tree(kind)),tx*Tile-22,ty*Tile-46,NightDetail.Crown);
                 }
                 while(masks-->0)dc.Pop();
             });
@@ -235,7 +295,7 @@ public partial class MainWindow
             {
                 int left=x*Tile-8;
                 if(!Visible(left,55,112,60))continue;
-                Put(Art("shore-velis/"+x,112,60,a=>a.LakeShore(left)),left,55);
+                Put(LakeStrip(x),left,55);
             }
             foreach(int x in new[]{7,12,16,22,25,30,34,37,40,47,54,60,65})
             {
@@ -247,9 +307,9 @@ public partial class MainWindow
             const int pier=NorthBank.PierX*Tile;
             if(Visible(pier-87,5,129,111))
             {
-                Put(Art("lake-pier",52,88,a=>a.LakePier()),pier-26,NorthBank.PierEnd*Tile-11);
+                Put(PierArt(),pier-26,NorthBank.PierEnd*Tile-11);
                 int swell=(int)Math.Round(1.3*Math.Sin(Seconds*2));
-                Put(Art("lake-boat",56,39,a=>a.LakeBoat()),pier-79,21+swell);
+                Put(BoatArt(),pier-79,21+swell);
                 for(int i=0;i<3;i++)
                     Put(Art("water"+(tick/2+i)%4,16,10,a=>a.Ripple((tick/2+i)%4)),pier+30+i*3,17+19*i);
             }
@@ -276,7 +336,7 @@ public partial class MainWindow
         if(view.Top<15*Tile || view.Bottom>34*Tile)
             OuterLanes(tick,Visible,Layer,Facade,Put,ShadeAt,Plant);
         foreach(var (x,y) in Trees) Plant(x,y);
-        if(camera.X+Viewport.ActualWidth/(2*TileSize)>East-1)
+        if(localX+Viewport.ActualWidth/(2*TileSize)>East-1)
         {
             foreach(var building in Province.Buildings.Where(b=>b.X<=RoadEnd))
             {
@@ -289,30 +349,30 @@ public partial class MainWindow
                         if(building.X>=152 && building.Front==20)
                         {
                             if(building.X==172)
-                                Put(Art("observatory"+tick%4,81,89,a=>a.Observatory(tick%4)),u,v-89);
+                                Paint(Art("observatory"+tick%4,81,89,a=>a.Observatory(tick%4)),u,v-89,NightDetail.Observatory);
                             else if(building.X==156)
-                                Put(Art("academy"+tick%4,81,73,a=>a.Dome(tick%4)),u,v-73);
+                                Paint(Art("academy"+tick%4,81,73,a=>a.Dome(tick%4)),u,v-73,NightDetail.Academy);
                             else
                             {
                                 int kind=building.X==164?1:2;
-                                Put(Art("spire"+kind+tick%4,81,118,a=>a.Spire(kind,tick%4)),u,v-118);
+                                Paint(Art("spire"+kind+tick%4,81,118,a=>a.Spire(kind,tick%4)),u,v-118,NightDetail.Spire);
                             }
                         }
                         else if(building.X==100 && building.Front==20)
-                            Put(Art("exchange",81,97,a=>a.Exchange()),u,v-97);
+                            Paint(Art("exchange",81,97,a=>a.Exchange()),u,v-97,NightDetail.Exchange);
                         else if(building.X>=Market.West && building.Front==20)
                         {
                             bool inn=building.X==108;
-                            Put(Art("shop"+inn,81,89,a=>a.ShopFront(inn)),u,v-89);
+                            Paint(Art("shop"+inn,81,89,a=>a.ShopFront(inn)),u,v-89,NightDetail.Shop);
                             if(inn) Put(Art("smoke"+tick%15,34,40,a=>a.Smoke(tick%15)),u,v-115);
                             else if(story.Service!=null)
                                 Put(Art("chest",22,18,a=>a.Chest()),u+46,v-17);
                         }
-                        else Put(Art("facade"+variant,81,89,a=>a.TownHouse(variant)),u,v-89);
+                        else Paint(Art("facade"+variant,81,89,a=>a.TownHouse(variant)),u,v-89,NightDetail.Gable);
                     });
                 });
             }
-            if(camera.X+Viewport.ActualWidth/(2*TileSize)>150)
+            if(localX+Viewport.ActualWidth/(2*TileSize)>150)
             {
                 Put(Art("lens"+tick%4,101,68,a=>a.Lens(tick%4)),168*Tile-50,25*Tile-32);
                 foreach(int x in new[]{152,160,176,184})
@@ -321,7 +381,7 @@ public partial class MainWindow
                     Layer(28,()=>Put(Art("flowers"+x%3,29,17,a=>a.Flowers(x%3)),x*Tile-14,28*Tile-8));
                 }
             }
-            if(camera.X+Viewport.ActualWidth/(2*TileSize)>Market.West-1 && camera.X-Viewport.ActualWidth/(2*TileSize)<Market.East+1)
+            if(localX+Viewport.ActualWidth/(2*TileSize)>Market.West-1 && localX-Viewport.ActualWidth/(2*TileSize)<Market.East+1)
             {
                 Put(Art("compass",97,69,a=>a.Compass()),100*Tile-48,25*Tile-34);
                 bool open=story.HoursOpen==1;
@@ -343,7 +403,7 @@ public partial class MainWindow
             }
             int limitX=(int)(Viewport.ActualWidth/TileSize/2)+3;
             int limitY=(int)(Viewport.ActualHeight/TileSize/2)+4;
-            for(int x=Math.Max(55,(int)camera.X-limitX);x<=Math.Min(RoadEnd,(int)camera.X+limitX);x++)
+            for(int x=Math.Max(55,(int)localX-limitX);x<=Math.Min(RoadEnd,(int)localX+limitX);x++)
             for(int y=Math.Max(North,(int)camera.Y-limitY);y<=Math.Min(Byways.Bank(x),(int)camera.Y+limitY);y++)
             {
                 char tile=land.Tile("Долина",x,y);
@@ -361,24 +421,20 @@ public partial class MainWindow
                 }
                 // Both sprites use the same solid cell from Province.Tile.
                 if(tile=='t' && LowOutcrop(x,y))
-                    Put(Art("outcrop",24,20,a=>a.Outcrop()),x*Tile-12,y*Tile-12);
+                    Put(StoneSprite(x,y),x*Tile-12,y*Tile-12);
                 else if(tile=='t') Plant(x,y);
-                else if(x is >=86 and <=115 && y>=42 && !Tideway.IsDock(x,y))
-                    DrawSeaFloor(x,y,tick/2,Put);
-                else if(x is >=86 and <=115 && y==41 && x is not (>=99 and <=101))
-                {
-                    int pattern=x%7;
-                    Put(Art($"dune/4/False/{pattern}/0",16,16,a=>a.Beach(4,false,pattern,0)),x*Tile-8,y*Tile-8);
-                }
                 else if(Tideway.IsDock(x,y))
                 {
                     int rail=x==99?1:x==101?2:0;
                     Put(Art($"jetty/{rail}/True/{y%2}",16,16,a=>a.Jetty(rail,true,y%2)),x*Tile-8,y*Tile-8);
                 }
-                else if(tile is '~' or 'b')
+                else if(tile is '~' or 'b' && (Byways.IsRiver(x) || Byways.Channel(x)!=0) && !ValleyCoast.Sea(x,y))
                 {
                     int shore=Byways.Channel(x) is >0 and var channel ? x-channel : x is 68 or 131 ? 0 : x is 72 or 136 ? 1 : 2;
-                    Put(Art("bank"+shore,16,16,a=>a.River(shore)),x*Tile-8,y*Tile-8);
+                    bool mouth=y>Province.SouthEdge && y>=Byways.Bank(x)-3;
+                    var current=mouth?Art($"estuary/{x}/{y}",16,16,a=>a.RiverMouth(shore,x,y)):
+                        Art("bank"+shore,16,16,a=>a.River(shore));
+                    Put(current,x*Tile-8,y*Tile-8);
                     if(tile=='~' && (x+y)%3==0)
                         Put(Art("water"+(tick%4),16,10,a=>a.Ripple(tick%4)),x*Tile-8,y*Tile-5);
                 }
@@ -399,7 +455,7 @@ public partial class MainWindow
                         if(veil)dc.Pop();
                     });
             }
-            if(Math.Abs(camera.X-100)<limitX+13 && camera.Y+limitY>=36)
+            if(Math.Abs(localX-100)<limitX+13 && camera.Y+limitY>=36)
                 DrawHarbour(tick,dc,Put,Layer,ShadeAt);
             if(story.Has("rope.bridge"))
                 Put(Art("ropewalk",80,22,a=>a.RopeWay()),68*Tile-8,20*Tile-10);
@@ -415,13 +471,41 @@ public partial class MainWindow
             }
             foreach(int c in new[]{Byways.Copper,Byways.Rune})
             {
-                if(!Visible(c*Tile-12,13*Tile,40,24*Tile))continue;
-                foreach(int row in new[]{14,25,36})
+                if(!Visible(c*Tile-12,13*Tile,40,(Byways.CoastCross-11)*Tile))continue;
+                foreach(int row in new[]{14,25,36,Byways.CoastCross})
                 {
-                    bool main=row==25,down=!main || Byways.Open(story,c);
+                    bool main=row==25,down=Byways.Lowered(story,c,row);
                     int height=main?56:24;
                     Put(Art($"span/{main}/{down}",40,height,a=>a.SwingSpan(main,down)),c*Tile-12,row*Tile-height/2);
                 }
+            }
+            foreach(var coast in Byways.Coasts)
+            {
+                bool west=coast.Channel==Byways.Copper;
+                void CoastObject(Landmark p,bool lamp)
+                {
+                    int x=p.X*Tile,y=(p.Y-1)*Tile,dy=lamp?48:22;
+                    if(!Visible(x-16,y-dy,32,dy+8))return;
+                    Layer(p.Y-1,()=>{
+                        ShadeAt(x,y+5,13,4);
+                        bool veil=ObscuresTraveller(p.X,p.Y-1,dy/(double)Tile,1.15);
+                        if(veil)dc.PushOpacity(.42);
+                        if(lamp)
+                        {
+                            bool lit=coast.Lit(story);
+                            int frame=lit?tick%4:0;
+                            Put(Art($"light/{west}/{lit}/{frame}",31,48,a=>a.CoastLamp(west,lit,frame)),x-15,y-42);
+                        }
+                        else
+                        {
+                            bool taken=coast.Looted(story);
+                            Put(Art($"cargo/{west}/{taken}",31,22,a=>a.StrandedCargo(west,taken)),x-15,y-16);
+                        }
+                        if(veil)dc.Pop();
+                    });
+                }
+                CoastObject(coast.Beacon,true);
+                CoastObject(coast.Cargo,false);
             }
             foreach(int row in new[]{14,25,36,Byways.Cross})
             {
@@ -449,6 +533,7 @@ public partial class MainWindow
             }
             foreach(var p in places)
             {
+                if(p.Id is "copper.fire" or "rune.fire" or "copper.crate" or "rune.crate")continue;
                 if(p.X<=East && p.Id!="warnWest" || p.X>RoadEnd || p.Region!=story.Region || WatchLight.Find(p.Id)!=null)continue;
                 int px=p.X*Tile,py=p.Y*Tile;
                 if(!Visible(px-42,py-100,84,124)||!IsLocal(p))continue;
@@ -563,10 +648,10 @@ public partial class MainWindow
         if(Visible(Cottage.X*Tile-64,Door*Tile-118,(Smithy.X-Cottage.X)*Tile+128,130))
         Layer(Cottage.Front+.5,()=>{
             ShadeAt(Cottage.X*Tile,Door*Tile-5,63,9);
-            Facade(Cottage,()=>Put(Art("cottage",128,100,a=>a.House()),Cottage.X*Tile-64,Door*Tile-94));
+            Facade(Cottage,()=>Paint(Art("cottage",128,100,a=>a.House()),Cottage.X*Tile-64,Door*Tile-94,NightDetail.Home));
             ShadeAt(Smithy.X*Tile,Door*Tile-5,63,9);
             int flame=tick%4, smoke=tick%15;
-            Facade(Smithy,()=>Put(Art("smithy"+flame,128,100,a=>a.Smithy(flame)),Smithy.X*Tile-64,Door*Tile-94));
+            Facade(Smithy,()=>Paint(Art("smithy"+flame,128,100,a=>a.Smithy(flame)),Smithy.X*Tile-64,Door*Tile-94,NightDetail.Smith));
             dc.PushOpacity(.78);
             Put(Art("smoke"+smoke,34,40,a=>a.Smoke(smoke)),Smithy.X*Tile+19,Door*Tile-118);
             dc.Pop();
@@ -582,7 +667,7 @@ public partial class MainWindow
         });
         foreach(var (id,npc) in residents)
             if(npc.Visible && npc.Nearby(story))Person(id,npc.Position.X,npc.Position.Y,npc.Walking?1+(int)(npc.Stride*2):0);
-        if(InQuarter) Travellers(dc,moving,Layer);
+        if(InQuarter && drawHero) Travellers(dc,moving,Layer);
         // Preserve the original tie order at doors, foot level and fence corners.
         layers.Sort(static (a,b)=>a.Depth==b.Depth?a.Order.CompareTo(b.Order):a.Depth.CompareTo(b.Depth));
         foreach(var layer in layers)layer.Paint();
@@ -590,18 +675,18 @@ public partial class MainWindow
     }
 
     private void WorldActor(string name,double x,double y,int pose,Action<double,Action> Layer,
-        Action<int,int,int,int> ShadeAt,Action<BitmapSource,int,int> Put)
+        Action<int,int,int,int> ShadeAt,Action<BitmapSource,int,int,NightDetail> Put)
     {
         int px=(int)Math.Round(x*Tile),py=(int)Math.Round(y*Tile)+FeetPixels;
         Layer(y,()=>{
             ShadeAt(px,py,8,2);
             if(residents.TryGetValue(name,out var person) && person.Plan.Passer)
             {
-                Put(PasserFrame(person.Plan.Sprite,pose),px-15,py-23-(pose==0 ? 0:1));
+                Put(PasserFrame(person.Plan.Sprite,pose),px-15,py-23-(pose==0 ? 0:1),NightDetail.Citizen);
                 return;
             }
             int stage=name==story.Name?story.TrainingStage:0;
-            Put(Art($"{name}{pose}/{stage}",32,25,a=>a.CampaignActor(name,pose,stage)),px-15,py-23);
+            Put(Art($"{name}{pose}/{stage}",32,25,a=>a.CampaignActor(name,pose,stage)),px-15,py-23,NightDetail.Citizen);
         });
     }
 

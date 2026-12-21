@@ -25,9 +25,9 @@ internal sealed partial class FieldChecks
             var at=n.Position;
             var actual=State.ContactAt(id,n.Plan.Post);
             Test(actual==at && State.DutyLine(id)!=null,id+" marker follows feet");
-            KeyPress(Key.J);
+            KeyPress(Key.J);Pick("Все маршруты");
             Test(Options.Children.OfType<Button>().Any(b=>b.Content is TextBlock t &&
-                t.Text.Contains(title) && t.Text.Contains($"{at.X:0}, {at.Y:0}") && t.Text.Contains("Обход")),id+" journal position and hours");
+                t.Text.Contains(title) && b.ToolTip?.ToString().Contains($"{at.X:0}, {at.Y:0}")==true && t.Text.Contains("Обход")),id+" journal position and hours");
             Pick(title);
             int steps=480;
             while(get("destination")!=null && steps-->0)CheckStreets(1);
@@ -150,7 +150,9 @@ internal sealed partial class FieldChecks
             {
                 var sign=lamp.Sign;
                 int before=State.Get(lamp.Item);
-                KeyPress(count%2==0?Key.J:Key.M);Pick("Путевые огни");Pick(sign.Title);Hike();
+                if(count%2==0){KeyPress(Key.J);Pick("Поручения и открытия");}
+                else KeyPress(Key.M);
+                Pick("Путевые огни");Pick(sign.Title);Hike();
                 Test(Option(lamp.Action) && Trail.Nearby(State,sign) && State.LitCount==count &&
                     State.Get(lamp.Item)==before && State.Experience==xp,role+" inspect "+lamp.Id);
                 Back();

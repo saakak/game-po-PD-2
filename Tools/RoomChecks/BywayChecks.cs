@@ -21,7 +21,7 @@ internal static class BywayChecks
             foreach(var next in path)
             {
                 Assert(nav.Straight(hero,at,next),$"угол {at} → {next}");
-                length+=(at-next).Length;at=next;
+                length+=hero.Between(at,next).Length;at=next;
             }
             Assert(interact?nav.CanInteract(hero,at,b):at==b,$"подход {b}");
             return length;
@@ -69,7 +69,7 @@ internal static class BywayChecks
             foreach(int x in new[]{68,131})
             {
                 int east=x==68?73:137;
-                Assert(Journey(new(x-1,Byways.Cross),new(east,Byways.Cross))==east-x+1 &&
+                Assert(Journey(new(x-1,Byways.Cross),new(east,Byways.Cross))>=Highway.Length+east-x+1 &&
                     !nav.CanStand(hero,new Point(x,Byways.Cross-1)),"южный мост");
                 Assert(!nav.CanStand(hero,new Point(east,Byways.Bank(east)+1)),"берег");
                 Journey(new(61,25),new(east,Byways.Cross));Journey(new(east,Byways.Cross),new(61,25));
@@ -85,6 +85,49 @@ internal static class BywayChecks
                 Assert(stop.Y*16+VelisQuarter.FeetPixels+1<Byways.Edge(x*16) &&
                     !nav.CanStand(hero,new Point(stop.X,stop.Y+.11)),"берег "+x);
             }
+            var beforeStorm=hero;
+            foreach(var coast in Byways.Coasts)
+            {
+                int c=coast.Channel;
+                var a=new Point(c-4,25);var b=new Point(c+4,25);
+                hero=Chronicle.NewJourney("Друид",40,JourneyDifficulty.Medium,false);
+                hero.Region="Долина";
+                hero.Flags.UnionWith(["door","awake"]);
+                hero.Rank=2;
+                Assert(Journey(a,b)>69 && Journey(b,a)>69 && !coast.Light(hero) && !coast.Take(hero,coast.First),
+                    "первое путешествие и удалённый сбор");
+                foreach(int row in new[]{14,36})
+                {
+                    Assert(!nav.CanStand(hero,new Point(c,row)) && !nav.Straight(hero,new Point(c-1,row),new Point(c+2,row)),
+                        "мостки до сигнала "+row);
+                    Assert(nav.Move(hero,new Point(c-1,row),new Vector(4,0)).X<c,"закрытые мостки с разбега");
+                }
+                Assert(nav.Straight(hero,new Point(c-1,Byways.CoastCross),new Point(c+2,Byways.CoastCross)) &&
+                    !nav.CanStand(hero,new Point(c,Byways.CoastCross+1)),"граница дамбы");
+                foreach(var p in new[]{coast.Beacon,coast.Cargo})
+                {
+                    Journey(a,new Point(p.X,p.Y),true);
+                    Journey(new Point(p.X,p.Y),b);
+                    Assert(!nav.CanStand(hero,new Point(p.X,p.Y-1)) && nav.CanStand(hero,new Point(p.X,p.Y)),"подход "+p.Id);
+                }
+                hero.X=c+.5;hero.Y=Byways.CoastCross;
+                Assert(coast.Light(hero) && !coast.Light(hero) && !Byways.Open(hero,c),"единственный сигнал");
+                hero.Save(path);hero=Chronicle.Load(path);
+                Assert(Journey(b,a) is >23 and <36 && Byways.Lowered(hero,c,14) && Byways.Lowered(hero,c,36) &&
+                    !nav.CanStand(hero,new Point(c,25)),"короткий путь до победы над стражем");
+                hero.X=coast.Cargo.X;hero.Y=coast.Cargo.Y;
+                int prior=hero.Get(coast.Second);
+                Assert(!coast.Take(hero,"Монеты") && coast.Take(hero,coast.Second),"добыча только из груза");
+                hero.Save(path);hero=Chronicle.Load(path);
+                Assert(hero.Get(coast.Second)==prior+1 && !coast.Take(hero,coast.First) && !coast.Take(hero,coast.Second),"одноразовый выбор");
+                hero.Flags.Remove(coast.Beacon.Id);
+                var site=Byways.Lock(hero,c);
+                hero.Values["floor."+site.Id]=hero.RoomCount(site);
+                Assert(Journey(b,a)==8 && Byways.Footpaths(hero,c) && !coast.Lit(hero),"победа без маяка");
+                var fast=Chronicle.NewJourney("Мечник",40,JourneyDifficulty.Medium,true);
+                Assert(Byways.Footpaths(fast,c) && !Byways.Open(fast,c),"сокращённый показ");
+            }
+            hero=beforeStorm;
             hero.Rank=1;
             Assert(nav.TravelPath(hero,new(144,55),new(158,25))==null,"ворота Ирдена");
             hero.Flags.Remove("door");
@@ -109,6 +152,6 @@ internal static class BywayChecks
             Assert(!hero.AtPeddler && !hero.ShopOnRoute("Кварц"),"закрытие");
         }
         finally{File.Delete(path);}
-        Console.WriteLine("Byways: 64 seeds, all 4 layouts, 6 entrances, both bypasses, persisted bridges, prior saves, moving merchant and rank locks passed.");
+        Console.WriteLine("Byways: 64 seeds, all 4 layouts, 6 entrances, both bypasses, two coastal crossings, single-use cargo, persisted bridges, prior saves, moving merchant and rank locks passed.");
     }
 }

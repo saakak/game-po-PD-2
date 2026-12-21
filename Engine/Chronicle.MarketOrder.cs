@@ -30,7 +30,7 @@ public sealed partial class Chronicle
             if(good is {FairOnly:true} && !MarketDay)
                 source+=$". Ярмарка Миры в день {Day+(5-Day%3)%3}";
             if(name is "Железо" or "Уголь" && Smith)
-                source+=$" или отдельная пара у Миры за {SupplyPrice} м.";
+                source+=$" или набор у Миры за {Money(SupplyOffer.Price)}";
             lines.Add(new(name,have,need,price,source));
         }
         foreach(var group in plan.Parts.GroupBy(id=>id))
@@ -52,7 +52,7 @@ public sealed partial class Chronicle
         // Validate the entire basket before changing either ledger.
         Coins-=current.Total;
         foreach(var line in current.Lines)
-            if(line.Cost>0)Add(line.Name,line.Missing);
+            if(line.Cost>0)ReceivePurchase(line.Name,line.Missing);
         return true;
     }
 }

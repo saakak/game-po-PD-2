@@ -98,10 +98,94 @@ internal static class CampaignChecks
         foreach(bool slow in new[]{false,true})
         {
             var rhythm=new ForgeBeat(slow);
-            Check(!rhythm.Strike(0) && rhythm.Failed,"off-beat");
+            Check(!rhythm.Strike(0) && rhythm.Failed && rhythm.TimingError<0,"early heating");
+            foreach(bool late in new[]{true,false})
+            {
+                var final=new ForgeBeat(slow);
+                for(int i=0;i<3;i++)Check(final.Strike((i+final.Target)*final.Period) && final.Centred(i),"perfect hit");
+                double miss=late?.9:.1;
+                Check(!final.Strike((3+miss)*final.Period) && (final.TimingError>0)==late &&
+                    Math.Abs(final.LastPhase-(1-miss))<.001,"reversed quench feedback");
+            }
             rhythm=new ForgeBeat(slow);
-            Check(rhythm.Strike(.5*rhythm.Period) && !rhythm.Strike(.51*rhythm.Period),"one strike per sweep");
-            Check(rhythm.Strike(2.5*rhythm.Period) && rhythm.Strike(3.5*rhythm.Period) && rhythm.Complete,"skip and retry");
+            for(int j=0;j<ForgeBeat.Required;j++)
+            {
+                double position=rhythm.Cooling?1-rhythm.Target:rhythm.Target;
+                double time=(2*j+position)*rhythm.Period;
+                Check(rhythm.Strike(time) && !rhythm.Strike(time+.001) && !rhythm.Failed,"one strike per sweep");
+            }
+            Check(rhythm.Complete && rhythm.Grade==Metalwork.Masterful && !rhythm.Strike(10*rhythm.Period),"skip and finish once");
+            rhythm=new ForgeBeat(slow,"ore");
+            for(int j=0;j<ForgeBeat.Required;j++)
+            {
+                double edge=rhythm.Target+rhythm.Window*.9;
+                Check(rhythm.Strike((j+(rhythm.Cooling?1-edge:edge))*rhythm.Period),"edge still counts");
+            }
+            Check(rhythm.Grade==Metalwork.Accurate && rhythm.Centres==0,"quality depends on precision");
+            foreach(var grade in new[]{Metalwork.Standard,rhythm.Grade,Metalwork.Masterful})
+            {
+                var smithTest=new Chronicle{Name="Мечник",Trade=Chronicle.SmithName};
+                smithTest.Flags.Add("blade.paid");
+                var plan=Outfitting.Find("ore")!;
+                foreach(var (item,n) in plan.Materials)smithTest.Add(item,n);
+                Check(smithTest.Make(plan,[],grade) && smithTest.Get("Железо")==0 &&
+                    smithTest.Get("Уголь")==(grade==Metalwork.Masterful?1:0) && smithTest.Get("Янтарь")==0 &&
+                    !smithTest.Make(plan,[],grade) && smithTest.Bag.Count==1,"refund only for centred work "+grade);
+            }
+            foreach(string design in new[]{"ore","steel","dawn","echo","twin","zenith"})
+            foreach(int exact in new[]{3,4})
+            {
+                var fine=new ForgeBeat(slow,design,true);
+                var plain=new ForgeBeat(slow,"leta");
+                for(int j=0;j<ForgeBeat.Required;j++)
+                {
+                    Check(fine.Window<plain.Window && fine.Bullseye<plain.Bullseye &&
+                        fine.Target>fine.Window && fine.Target+fine.Window<1 && fine.StarsNeeded==4,
+                        "precision zones "+design);
+                    double hit=fine.Target+(j<exact?0:fine.Window*.85);
+                    Check(fine.Strike((j+(fine.Cooling?1-hit:hit))*fine.Period),"advanced work "+design);
+                    Check(plain.Strike((j+(plain.Cooling?1-plain.Target:plain.Target))*plain.Period),"commission");
+                }
+                Check(fine.Centres==exact && fine.Grade==(exact==3?Metalwork.Accurate:Metalwork.Masterful),
+                    "advanced grade "+design);
+            }
+        }
+        foreach(string role in new[]{"Мечник","Друид","Крюкарь"})
+        {
+            var broke=new Chronicle{Name=role,Coins=0};
+            broke.Flags.UnionWith(["awake","watch.paid"]);
+            Check(broke.TakeOrder() && broke.JoinSmiths(),"accept when broke");
+            broke.Values["Железо"]=broke.Values["Уголь"]=0;
+            Check(broke.ForgeOrder() && !broke.ForgeOrder() && broke.DeliverOrder() &&
+                !broke.DeliverOrder() && broke.Coins==Chronicle.CommissionPay &&
+                broke.Get("Заготовка Леты")==0 && !broke.HasStock,"commission requires no purchase "+role);
+            var apprentice=new Chronicle{Name=role};
+            apprentice.Flags.Add("awake");
+            Check(apprentice.JoinSmiths() && !apprentice.JoinSmiths() && apprentice.Get("Уголь")==2 && apprentice.Get("Железо")==2,"starter supply once");
+            int time=apprentice.Minutes;
+            Check(apprentice.TemperChance==65 && apprentice.Practice("Техника") && apprentice.Practice("Техника") &&
+                apprentice.TemperChance==85 && apprentice.HeatChance(Metalwork.Accurate)==95,"skill ceiling");
+            Check(apprentice.ForgePersonal(Metalwork.Masterful) && apprentice.Bag.Single().Power==apprentice.WeaponPower+1 &&
+                apprentice.Bag.Single().Quality==GearQuality.Rare && apprentice.Get("Уголь")==2 &&
+                apprentice.Minutes==time+Chronicle.SmithMinutes,"proper hand work");
+            Check(apprentice.Temper(apprentice.Bag.Single(),new FailRoll(),out var better,Metalwork.Masterful) && better &&
+                apprentice.Get("Железо")==0 && apprentice.Get("Уголь")==1,"master temper uses stock");
+            int count=1;
+            while(count<12 && apprentice.Supplies() && apprentice.ForgePersonal())count++;
+            Check(count==3 && !apprentice.Supplies(),"budget with one upgrade");
+            var buyer=new Chronicle{Name=role,Coins=300};
+            buyer.Flags.Add("awake");buyer.JoinSmiths();
+            foreach(int price in new[]{42,54,66,66})
+            {
+                var quote=buyer.SupplyOffer;
+                int cash=buyer.Coins,stock=buyer.Get("Железо");
+                Check(quote.Price==price && buyer.BuySupplies(quote) && !buyer.BuySupplies(quote) &&
+                    buyer.Coins==cash-price && buyer.Get("Железо")==stock+1,"one supply and one charge");
+            }
+            var old=buyer.SupplyOffer;
+            buyer.Rest();
+            Check(!buyer.BuySupplies(old) && buyer.SupplyOffer.Price==Chronicle.SupplyPrice &&
+                buyer.Supplies() && !buyer.Supplies(),"new day and tight purse");
         }
         Console.WriteLine("Campaign: guard, cub, hook, saves, smithing, equipment and both contracts passed.");
     }

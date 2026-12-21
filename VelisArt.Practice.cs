@@ -9,9 +9,11 @@ internal sealed partial class VelisArt
         const int edge=0x1C192B;
         bool blade=role=="Мечник",druid=role=="Друид";
         bool contact=frame is >=4 and <=6;
-        int offset=contact?3:0;
-        int target=145+(nursery?0:offset);
-        int x=(blade?112:70)+(int)Math.Round((blade?8:3)*Math.Sin(frame*Math.PI/8));
+        double lean=Math.Sin(frame*Math.PI/8);
+        bool guard=blade && action==1,hook=!blade && !druid && action==1;
+        double recoil=frame<4?0:Math.Sin((frame-4)*Math.PI/4);
+        int target=145+(int)Math.Round(guard?-10*lean:hook?-20*recoil:(blade && action==2?9:5)*recoil);
+        int x=(blade?112:70)+(int)Math.Round((blade?8:!druid && action==2?-12:3)*lean);
         if(!nursery)
         {
             Oval(145,66,16,3,edge);
@@ -30,14 +32,14 @@ internal sealed partial class VelisArt
             {
                 foreach(var (r,c) in new[]{(15,edge),(14,Oak),(12,Cream),(9,Roof),(6,Cream),(3,Roof)})
                     Oval(target,43,r,r,c);
-                int reach=(int)(Math.Clamp((frame-1)/3d,0,1)*52);
+                int reach=(int)(Math.Clamp((frame-1)/3d,0,1)*(target-93));
                 if(!druid && frame is >1 and <8)
                 {
-                    if(action==1)Ray(x+12,49,reach,-5,0xA7CAD0,2);
+                    if(hook)Ray(x+12,49,reach+5,-5,0xA7CAD0,2);
                     Ray(76+reach,45,9,-2,Honey,2);
                     Ray(84+reach,43,-3,-3,Cream,2);
                 }
-                if(druid && frame is >1 and <7)
+                if(druid && action==0 && frame is >1 and <7)
                 {
                     for(int i=0;i<5;i++)
                     {
@@ -49,20 +51,40 @@ internal sealed partial class VelisArt
             }
             if(contact)
                 for(int i=-2;i<=2;i++)
-                    Ray(target-5+i*4,42-Math.Abs(i)*3,i*4,-9,Math.Abs(i)==1?Sun:Cream,2);
+                {
+                    int d=frame-4;
+                    Ray(target-6+i*(3+d),43-Math.Abs(i)*3-4*d,i*3,-9+3*d,
+                        Math.Abs(i)==1?(guard?0x72fbee:Sun):Cream,2);
+                }
         }
         if(druid)
         {
             var size=BearSize(bearStage);
             var pet=new VelisArt(size.Width,size.Height);
-            pet.Morosh(bearStage,action<0?0:contact?4:frame is >1 and <4?3:1);
-            int bx=(nursery?118:100)+(action==2?offset*5:0);
+            bool assist=action>0 && !nursery;
+            pet.Morosh(bearStage,assist && contact?4:assist && frame is >1 and <4?3:
+                nursery && contact && action==2?3:action<0?0:BearStep(frame));
+            int bx=nursery?118-(action==1?(int)Math.Round(9*lean):0):
+                100+(assist?(int)Math.Round((32-size.Width/2)*lean):0);
+            int jump=(int)Math.Round(lean*(assist?(action==2?10:4):nursery && action==0?4:0));
             Oval(bx,67,size.Width/2,2,edge);
-            Blit(pet,bx-size.Width/2,68-size.Height);
+            Blit(pet,bx-size.Width/2,68-size.Height-jump);
             if(nursery)
             {
                 Box(90,60,14,7,Oak,edge);Bar(92,59,10,3,Leaf);Bar(96,58,4,3,Roof);
-                if(contact){Oval(116,40,2,2,Roof);Oval(120,40,2,2,Roof);Ray(115,41,3,4,Roof,2);Ray(121,41,-3,4,Roof,2);}
+                if(action==0 && frame is >0 and <7)
+                {
+                    int note=81+frame*4;
+                    Oval(note,43-frame,2,2,SeaLight);Bar(note+1,36-frame,1,7,SeaLight);
+                    Ray(note+1,36-frame,4,1,Cream);
+                }
+                if(action==2 && contact){Box(bx+1,63,5,4,Cream);Bar(bx+3,64,1,2,Brick);}
+                if(contact)
+                {
+                    int y=46-frame*2;
+                    Oval(116,y,2,2,Roof);Oval(120,y,2,2,Roof);
+                    Ray(115,y+1,3,4,Roof,2);Ray(121,y+1,-3,4,Roof,2);
+                }
             }
         }
         var act=action<0?HeroAct.Rest:(role,action) switch
@@ -75,7 +97,7 @@ internal sealed partial class VelisArt
         var hero=new VelisArt(PoseWidth,PoseHeight);
         hero.JointPose(role,training,act,frame,false);
         Oval(x,66,10,2,edge);
-        Blit(hero,x-FootX,66-FootY);
+        Blit(hero,x-FootX,66-FootY-(act==HeroAct.Spring?(int)(8*lean):0));
         foreach(int torch in new[]{11,228})
         {
             Oval(torch,28,5,7,Sun);Oval(torch+frame%3-1,30,3,5,Cream);

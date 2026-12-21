@@ -21,22 +21,22 @@ internal sealed record SealArena(string Title, string Guardian, string Hint, Bio
     };
 
     private static readonly SealArena Stone=new("Каменный караул","Этт, первый дозорный",
-        "Удар по ряду. На половине сил копья отмечают весь крест.",BiomeType.ForgottenCatacombs,
+        "Этт бьёт по ряду. Во второй фазе ищи просвет между рогами.",BiomeType.ForgottenCatacombs,
         3,false,212,16,2,25,48,105,"seal.stone","AbyssMinotaur");
     private static readonly SealArena Choir=new("Рай · Галерея ветра","Певчая Иль",
         "Стрела оставляет на полу длинный след. Уходи в сторону.",BiomeType.SunkenTemple,
         2,false,168,14,4,35,32,85,"choir.free","HaloArcher");
     private static readonly SealArena Prism=new("Рай · Сад призм","Лиара, хранительница имён",
-        "Свет расходится по диагонали. После смены фазы он бьёт и по соседним клеткам.",BiomeType.SunkenTemple,
+        "Лучи идут по диагонали. Увидишь венец — шагни в просвет рядом с центром.",BiomeType.SunkenTemple,
         0,false,256,17,3,0,66,135,"seal.light","GorgonEuryale");
     private static readonly SealArena Foundry=new("Ад · Литейная","Смотритель углей",
         "Отметка охватывает центр и клетки слева и справа. За колоннами укрытие.",BiomeType.HallOfTartarus,
         1,true,185,16,2,35,35,85,"foundry.free","IronReaver");
     private static readonly SealArena Ember=new("Ад · Жерло","Горн, три пасти",
-        "После первого рёва пламя расходится крестом. На половине сил оно охватывает квадрат.",BiomeType.HallOfTartarus,
+        "Крест сменится квадратом. От трёх пастей уйди в просвет между полосами.",BiomeType.HallOfTartarus,
         3,true,273,19,2,0,72,145,"seal.fire","Cerberus");
     private static readonly SealArena Ancient=new("Зал Древнего","Древний",
-        "Повторяет голоса хранителей. Каждый замах даёт один ход на ответ. Смотри на красные клетки.",BiomeType.ForgottenCatacombs,
+        "На ответ есть один ход. Увидишь песочные часы — шагни вбок.",BiomeType.ForgottenCatacombs,
         0,true,355,21,3,45,95,205,"ancient.free","ChronosTimeWeaver");
 }
 

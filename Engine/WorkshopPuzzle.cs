@@ -7,6 +7,7 @@ internal sealed class WorkshopPuzzle
     internal bool Liquid {get;}
     internal int Goal {get;}
     internal int Recipe {get;}
+    internal int ShiftDay {get;}
     internal bool Claimed {get;private set;}
     internal bool Claim()
     {
@@ -17,12 +18,16 @@ internal sealed class WorkshopPuzzle
     internal int Moves {get; private set;}
     internal int Count=>Liquid?6:3;
     private readonly int start;
-    internal WorkshopPuzzle(bool liquid,int recipe)
+    internal WorkshopPuzzle(bool liquid,int recipe,int shiftDay=0)
     {
         Liquid=liquid;
-        int variant=Recipe=Math.Clamp(recipe,0,3);
+        Recipe=Math.Clamp(recipe,0,3);
+        // The introductory lesson and each recipe stay learnable. Work shifts
+        // change daily and a restart cannot reroll the current assignment.
+        ShiftDay=Recipe==0?Math.Max(0,shiftDay):0;
+        int variant=ShiftDay==0?Recipe:ShiftDay%4;
         Goal=liquid ? new[]{2,4,3,1}[variant] : 0;
-        start=liquid ? 0 : new[]{22,45,38,53}[variant];
+        start=liquid ? (ShiftDay==0?0:new[]{3,12,4,16}[variant]) : new[]{22,45,38,53}[variant];
         Position=start;
     }
     internal int Left=>Position/4;

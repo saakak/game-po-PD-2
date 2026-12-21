@@ -76,7 +76,9 @@ internal static class HomeChecks
         hook.X=67;hook.Y=20;
         Require(!world.CanStand(hook,new Point(70,20)) && hook.SetRope() && !hook.SetRope(),"rope access");
         hook=Reload(hook);
-        Require(world.Clear(hook,new Point(67,20),new Point(73,20)) &&
+        Require(world.Clear(hook,new Point(67,20),new Point(Highway.Copper.First+8,20)) &&
+            world.Clear(hook,new Point(73,20),new Point(Highway.Copper.Last-8,20)) &&
+            world.TravelPath(hook,new Point(67,20),new Point(73,20)) is {Count:>1} &&
             !world.CanStand(hook,new Point(70,19)) && hook.HookReach==6 && hook.BoltBonus==2,"suspended bridge");
         var grid=new GridManager();
         Require(CaveEncounter.Pull(grid,new(1,2),new(7,2),[])==null &&

@@ -151,6 +151,7 @@ public partial class MainWindow
             case "prism": SealFight(SealRoom.Prism);break;
             case "kiln": SealFight(SealRoom.Foundry);break;
             case "ember": SealFight(SealRoom.Ember);break;
+            case "harp":case "winch": SpanPuzzle();break;
             case "glass":case "valves":
                 bool sky=id=="glass";
                 if(story.Has(sky?"glass.open":"valves.open")) Say(sky?"Витраж сияет. Сад призм открыт.":"Стрелки на нуле. Путь к Жерлу свободен.");

@@ -10,6 +10,13 @@ using LabyrinthOfAncients.Engine;
 using LabyrinthOfAncients.Models;
 using LabyrinthOfAncients.UI;
 class CampaignPlaythrough {
+ internal static void Practice(string role,Action<System.Windows.Input.Key> key,Action<int> tick)
+ {
+    key(role=="Мечник"?System.Windows.Input.Key.D1:System.Windows.Input.Key.Q);
+    tick(10);
+    key(role switch {"Мечник"=>System.Windows.Input.Key.Q,"Друид"=>System.Windows.Input.Key.D1,_=>System.Windows.Input.Key.D3});
+    tick(20);
+ }
  [STAThread] static void Main(string[] args) {
  if(args.Length is not (2 or 3 or 5) || !File.Exists(Path.Combine(AppContext.BaseDirectory,"campaign-qa.flag")))
      throw new InvalidOperationException("Run the isolated playthrough with Tools/CampaignPlaythrough/Run.ps1.");
@@ -25,7 +32,7 @@ class CampaignPlaythrough {
  // can otherwise activate an off-screen rehearsal and interrupt live play.
  w.PreviewGotKeyboardFocus+=(_,e)=>e.Handled=true;
  w.Show();w.UpdateLayout();
- if(args[1] is "clip" or "descent-clip" or "mastery-clip" or "skills-clip" or "roads-clip" or "craft-clip" or "lake-clip" or "groups-clip" or "tower-clip")
+ if(args[1] is "clip" or "legends-clip" or "mentor-clip" or "descent-clip" or "mastery-clip" or "skills-clip" or "roads-clip" or "craft-clip" or "lake-clip" or "groups-clip" or "tower-clip")
  {
     try { GameplayClip.Record(w,args[0],args[2],args[1]); }
     catch(Exception ex) { Console.Error.WriteLine(ex);Environment.ExitCode=1; }
@@ -54,8 +61,22 @@ class CampaignPlaythrough {
     finally { w.Close(); }
     return;
  }
+ bool realOpening=args[1]=="field" && args[2] is "firstSword" or "firstDruid" or "firstHook";
  var flags=BindingFlags.Instance|BindingFlags.NonPublic;
- object Call(string name,params object[] args)=>typeof(MainWindow).GetMethod(name,flags).Invoke(w,args);
+ // Scripted orders should arrive after the previous hit. Move the
+ // presentation clock, then paint its settled HP before issuing the next
+ // order. Input-spam tests deliberately bypass this time advance.
+ object Call(string name,params object[] args)
+ {
+    if(!realOpening && (name=="SelectCell" || name=="JourneyKey" && args[0] is System.Windows.Input.Key.Q or System.Windows.Input.Key.E or System.Windows.Input.Key.T) &&
+       Get("turnMotion") is TurnMotion m && !m.Owner.Won && m.Age<m.ReadyAt)
+    {
+        m.Started=System.Diagnostics.Stopwatch.GetTimestamp()-
+            (long)(System.Diagnostics.Stopwatch.Frequency*((m.ReadyAt+1)/1000d));
+        Call("PaintFightFrame",m.Owner);
+    }
+    return typeof(MainWindow).GetMethod(name,flags).Invoke(w,args);
+ }
  object Get(string name)=>typeof(MainWindow).GetField(name,flags).GetValue(w);
  void Test(bool ok,string text){if(!ok)throw new Exception(text);Console.WriteLine(text);}
  void Pick(string text)
@@ -73,7 +94,29 @@ class CampaignPlaythrough {
  
  void Key(System.Windows.Input.Key k)=>Call("JourneyKey",k);
  void Tick(int n=1){
+    if(realOpening)
+    {
+        // Let normal WPF timers run. Never write previousTick, advance a turn
+        // animation or call MoveWorld manually during a real-time playthrough.
+        var frame=new System.Windows.Threading.DispatcherFrame();
+        var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(55*n)};
+        timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};
+        timer.Start();
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+        w.UpdateLayout();
+        return;
+    }
     for(int i=0;i<n;i++){
+      // Long QA campaigns sample the rural road at larger movement budgets.
+      // Keep every collision sweep, waypoint and ordinary frame at either end.
+      // The "trek" and "gallop" tests use the real WPF clock throughout.
+      if(args[1]!="field" || args[2] is not ("trek" or "gallop"))
+      {
+          var h=Hero();
+          if(h.Road is {} leg && !Dialog() && ((Queue<Point>)Get("route")).Count>0 &&
+              h.X>leg.First+17 && h.X<leg.Last-17)
+              Call("MoveWorld",new Vector(),1.45);
+      }
       typeof(MainWindow).GetField("previousTick",flags).SetValue(w,System.Diagnostics.Stopwatch.GetTimestamp()-System.Diagnostics.Stopwatch.Frequency*55/1000);
       Call("JourneyTick");w.UpdateLayout();
     }
@@ -90,10 +133,11 @@ class CampaignPlaythrough {
     if(args[1]=="campaign" && Hero().Name=="Мечник" && !Hero().Has("watch.paid") && title!="Выйти на улицу"){
        var first=((StackPanel)w.FindName("Options")).Children.OfType<Button>().First();
        string label=((TextBlock)first.Content).Text;
-       Test(label.StartsWith(title) && label.EndsWith("Цель"),"journal leads to "+title);
+       Test(label.StartsWith(title) && label.EndsWith("Идти"),"journal leads to "+title);
     }
+    if(!HasButton(title) && HasButton("Все маршруты"))Pick("Все маршруты");
     Pick(title);
-    int limit=900;
+    int limit=2000;
     while(Get("destination")!=null && limit-->0) Tick();
     Tick(2);
     if(limit<=0 || !Dialog() && title!="Выйти на улицу" && title!="Личный дом" && title!="Старый сундук" && title!="Войти в зал" && title!="Обратно к выходу") throw new Exception("Approach failed "+title+" "+((TextBlock)w.FindName("StatusLine")).Text);
@@ -209,7 +253,7 @@ class CampaignPlaythrough {
             if(name=="Друид"){Go("Угол героя");Pick("Покормить");Tick();}
             Go("Постель");Pick("Спать до");Tick();
             Go("Выйти на улицу");Go("Наставница Эйра");
-            Pick(name switch {"Мечник"=>"Поднять щит", "Друид"=>"свистом",_=>"в четырёх"});Back();
+            Pick("Начать урок");Practice(name,Key,Tick);Back();
             Go("Кузница Торна");Pick("Стать учеником");Pick("Разогреть");Pick("Придать форму");Pick("Закалить");
             Pick("Домашняя кузница");Pick("Купить   ·   Печь");Pick("Купить   ·   Наковальня");Back();
             Test(h.HomeForge && h.Coins==112,"two fixtures installed");
@@ -300,7 +344,33 @@ class CampaignPlaythrough {
             if(code=="heroes")Test(cues.Length==3,"three active campaign heroes");
             if(code=="enemies" || code=="heroes")
             {
-                if(code=="enemies")Test(cues.Length==4+RoadDungeon.All.Sum(d=>d.Rooms.Length)+Excursion.Events.Length+6,"campaign roster");
+                if(code=="enemies")
+            {
+                Test(cues.Length==4+RoadDungeon.All.Sum(d=>d.Rooms.Length)+Excursion.Events.Length+6,"campaign roster");
+                var panel=(DockPanel)((Border)contents.Children[0]).Child;
+                var icon=(Image)panel.Children.OfType<Border>().Single().Child;
+                var idle=icon.Source;
+                var seen=new HashSet<ImageSource>();
+                void Sample(int milliseconds)
+                {
+                    var frame=new System.Windows.Threading.DispatcherFrame();
+                    var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(20)};
+                    var watch=System.Diagnostics.Stopwatch.StartNew();
+                    timer.Tick+=(_,_)=>{
+                        if(icon.Source!=idle)seen.Add(icon.Source);
+                        if(watch.ElapsedMilliseconds>=milliseconds){timer.Stop();frame.Continue=false;}
+                    };
+                    timer.Start();
+                    System.Windows.Threading.Dispatcher.PushFrame(frame);
+                }
+                ClickControl(cues[0]);
+                Sample(120);
+                Test(icon.Source!=idle,"codex windup");
+                Capture("codex-windup");
+                ClickControl(cues[0]);
+                Sample(960);
+                Test(seen.Count==2 && icon.Source==idle,"codex replay, contact and return");
+            }
                 var sound=(LabyrinthOfAncients.UI.GameAudio)Get("gameAudio");
                 foreach(var cue in cues)
                 {
@@ -385,7 +455,7 @@ class CampaignPlaythrough {
        var previous=new Point(h.X,h.Y);
        foreach(var target in (Queue<Point>)Get("route"))
        {
-          distance+=(target-previous).Length;
+          distance+=h.Between(previous,target).Length;
           previous=target;
        }
        int limit=40+(int)Math.Ceiling(6*distance);
@@ -411,11 +481,12 @@ class CampaignPlaythrough {
        Go("Выйти на улицу");WalkTo(15,26);Tick(24);Capture("velis-final");
     }
     Go("Наставница Эйра");
+    Pick("Начать урок");
     if(name=="Крюкарь"){
-       Pick("за стеной");Tick();Test(!h.Has("awake"),"invalid training");
-       Go("Наставница Эйра");
+       Skill();Key(System.Windows.Input.Key.D1);Tick();Test(!h.Has("awake"),"invalid training");
+       Skill();
     }
-    Pick(name switch {"Мечник"=>"Поднять щит", "Друид"=>"свистом",_=>"в четырёх"});
+    Practice(name,Key,Tick);
     Test(h.Has("awake") && h.Get(h.Technique)==1,"learned "+h.Technique);Back();
     if(name=="Мечник"){
        WalkTo(9,22);
@@ -434,7 +505,9 @@ class CampaignPlaythrough {
        w.Width=w.MinWidth;w.Height=w.MinHeight;Tick(4);
        Key(System.Windows.Input.Key.J);Capture("atlas-journal-small");
        var scroll=(ScrollViewer)w.FindName("SheetScroll");
-       Test(scroll.ScrollableWidth==0 && scroll.ScrollableHeight>0,"journal wraps at minimum size");
+       Test(scroll.ScrollableWidth==0 && scroll.ScrollableHeight==0,"first objective fits at minimum size");
+       Pick("Все маршруты");Tick();Capture("atlas-routes-small");
+       Test(scroll.ScrollableWidth==0 && scroll.ScrollableHeight>0,"routes wrap at minimum size");
        Key(System.Windows.Input.Key.Escape);Tick();
        w.Width=1340;w.Height=840;Tick(4);
     }
@@ -459,6 +532,8 @@ class CampaignPlaythrough {
        Test(f.State.Strike==f.Player,"target after reload");
        int hp=f.State.Hp,enemyLife=f.State.EnemyHp; Skill();
        var block=(TurnMotion)Get("turnMotion");
+       Test(block.HeroPose(block.ReturnHit)==(HeroAct.Guard,4) &&
+           block.HeroPose(block.CounterAt(0))==(HeroAct.Slash,4),"shield and riposte use contact poses");
        Test(block.LifeAt(0).Hero==hp && block.LifeAt(block.ReturnHit).Hero==f.State.Hp &&
            block.LifeAt(block.ReturnHit).Enemy==enemyLife && block.LifeAt(block.ReturnHit+131).Enemy==f.State.EnemyHp,
            "block and counter have separate contact frames");
@@ -481,6 +556,8 @@ class CampaignPlaythrough {
        int beforePull=f.State.EnemyHp;
        Click(f.Enemy.Position);Test(f.Enemy.Position==CaveEncounter.Trap && !f.State.TrapArmed,"hook "+f.Feedback);
        var pull=(TurnMotion)Get("turnMotion");
+       Test(pull.Release<pull.Contact && pull.HeroPose(pull.Release)==(HeroAct.Pull,4) &&
+           pull.Enemy.At(pull.TrapAt)==TurnMotion.Cell(CaveEncounter.Trap),"hook leaves hand, lands, then triggers spike");
        Test(pull.TrapAt>pull.Contact && pull.LifeAt(0).Enemy==beforePull &&
            pull.LifeAt(pull.Contact).Enemy==beforePull-f.HookDamage &&
            pull.LifeAt(pull.TrapAt).Enemy==f.State.EnemyHp,"hook, flight, spikes and two contact frames");
@@ -539,25 +616,33 @@ class CampaignPlaythrough {
         var noRank=((StackPanel)w.FindName("Options")).Children.OfType<Button>()
             .Single(b=>((TextBlock)b.Content).Text.Contains("Повозка в Ирден"));
         Test(!noRank.IsEnabled && h.Rank==1 && h.Coins==275,"coach respects rank E");
-        Pick("Повозка в Тарву");Pick("Остаться на станции");Back();
+        var unexplored=((StackPanel)w.FindName("Options")).Children.OfType<Button>()
+            .Single(b=>((TextBlock)b.Content).Text.Contains("Повозка в Тарву"));
+        Test(!unexplored.IsEnabled && !h.TakeCoach(PostHouse.Stops[0],PostHouse.Stops[1]),"no coach to unseen town");
+        Back();
         Test(h.Coins==275 && h.X<56,"no charge after review");
     }
     Go("Доска заказов");Test(!h.Has("blade.taken") && h.Reputation==3,"second preview");Pick("Принять заказ «Клинок");Tick();
     Go("Кузница Торна");Pick("Стать учеником");Pick("Закалить в масле");Test(!h.Smith,"mistimed temper");
     Pick("Разогреть");Pick("Придать форму");Pick("Закалить");Test(h.Smith && h.Name==name,"learned blacksmith");
-    Pick("Техника");Pick("Техника");Test(h.TemperChance==100 && h.CraftPoints==0,"forge skill");
+    Pick("Техника");Pick("Техника");Test(h.TemperChance==85 && h.CraftPoints==0,"forge skill");
+    void HitMetal(bool capture=false)
+    {
+        for(int j=0;j<ForgeBeat.Required;j++){
+            var beat=(ForgeBeat)Get("rhythm");
+            double target=beat.Cooling?1-beat.Target:beat.Target;
+            while((double)Get("rhythmElapsed")<(j+target-.012)*beat.Period){System.Threading.Thread.Sleep(9);Tick();}
+            if(capture && j==1)Capture("atlas-rhythm");
+            Key(System.Windows.Input.Key.Space);Tick();
+        }
+    }
     if(name=="Мечник"){
        int stock=h.Get("Уголь");
-       Pick("Ритм кузницы");Tick();Pick("Ударить");
+       Pick("Ритм кузницы");Tick();Pick("Снять с огня");
        Test(h.Get("Уголь")==stock && h.Get("Заготовка Леты")==1 && HasButton("Повторить ритм"),"miss keeps blank");
        Pick("Повторить ритм");
-       for(int j=0;j<3;j++){
-          var beat=(ForgeBeat)Get("rhythm");
-          while((double)Get("rhythmElapsed")<(j+.48)*beat.Period){System.Threading.Thread.Sleep(12);Tick();}
-          if(j==1) Capture("atlas-rhythm");
-          Key(System.Windows.Input.Key.Space);Tick();
-       }
-       Test(h.Get("Уголь")==stock+1,"three live beats");
+       HitMetal(true);
+       Test(h.Get("Уголь")==stock+1,"four live beats");
        CheckEffect("forge-3");
     }
     else if(name=="Крюкарь"){Pick("Ритм кузницы");Pick("Обычная ковка");}
@@ -566,7 +651,7 @@ class CampaignPlaythrough {
     Pick("Выковать •");Back();Key(System.Windows.Input.Key.I);Capture("hud-inventory-"+name);Pick("Надеть");
     Test(h.Bag.Count(g=>g.Worn)==1 && h.BasicDamage>24+h.Level*2,"worn item reflected in damage");
     Capture("hud-worn-"+name);Back();
-    Go("Кузница Торна");Pick("Открыть кузницу");Pick("Улучшить");Capture("cycle-smith");Back();
+    Go("Кузница Торна");Pick("Открыть кузницу");Pick("Закалить вручную");HitMetal();Capture("cycle-smith");Back();
     Reload();h=Hero();
     var power=h.Bag.Single(x=>x.Worn).Power;
     Test(h.Smith && h.OrderBlade!=null && power==(name=="Мечник"?7:6),"forged, equipped, upgraded and reloaded");
@@ -702,17 +787,9 @@ class CampaignPlaythrough {
           if(f.Resonating && f.State.StrikePattern==3 && !phase){
              phase=true;System.Threading.Thread.Sleep(680);Tick();Capture("shaft-phase-"+name);
           }
-          var e=f.Enemy.Position;int range=Math.Abs(f.Player.X-e.X)+Math.Abs(f.Player.Y-e.Y);
           int before=f.State.Turn;
-          if(f.Group && FieldChecks.GroupChoice(f,name,Click,Skill)){}
-          else if(name=="Крюкарь" && f.State.Turn==0 && f.Landing.HasValue){Skill();Click(e);}
-          else if(name=="Мечник" && f.Marked(f.Player)) Skill();
-          else if(range<=f.AttackRange)Click(e);
-          else {
-             var path=f.Grid.FindPath(f.Player.X,f.Player.Y,e.X,e.Y,Array.Empty<UnitBase>());
-             Click(path[Math.Min(2,path.Count-2)]);
-          }
-          if(f.State.Turn==before && f.Deployed) Skill();
+          AscentPilot.Turn(h,f,Click,Skill,()=>{Key(System.Windows.Input.Key.E);Tick();},
+              ()=>{Key(System.Windows.Input.Key.T);Tick();});
           if(f.Group)Console.WriteLine($"Pack {depth}: {name} turn {f.State.Turn} / HP {f.State.Hp} / Morosh {h.BearHp} / enemies {f.Remaining} / {f.Feedback}");
           if(Fight()==null || f.State.Turn==before)throw new Exception($"Stalled in {depth} as {name} • {f.Feedback} hp={f.State.Hp}");
        }
@@ -794,8 +871,11 @@ class CampaignPlaythrough {
     if(name=="Друид"){
        Call("ActionButton_Click",null,new RoutedEventArgs());Tick(2);
        Test(h.Bag.Single().Durability==9,"only three wins cause wear");
-       Go("Кузница Торна");Pick("Открыть кузницу");Pick("Выковать •");Back();
-       Test(h.Bag.Count==2,"two weapons");
+       Go("Кузница Торна");Pick("Открыть кузницу");
+       int beforeKit=h.Coins;
+       Test(!h.HasStock,"first two kits spent");
+       Pick("Купить железо");Pick("Выковать •");Back();
+       Test(h.Bag.Count==2 && h.Coins==beforeKit-Chronicle.SupplyPrice-h.ForgeFee,"second weapon with purchased supplies");
        var original=h.Bag.Single(x=>x.Worn).Id;
        Go("Тарва · Мастерская");Pick("Починить");Capture("atlas-atelier");
        Test(h.Bag.Single(x=>x.Id==original).Durability==12,"repaired item");
@@ -881,6 +961,52 @@ class CampaignPlaythrough {
        Reload();h=Hero();
        Test(area==h.Region && (at-new Point(h.X,h.Y)).Length<.001,"same region and feet after reload "+label);
     }
+    void OpenReturnSpan(bool sky)
+    {
+       // One untouched campaign, one assisted, one with both puzzles solved.
+       if(name=="Крюкарь")return;
+       string place=sky?"Облачная арфа":"Цепная лебёдка";
+       string label=sky?"harp":"winch";
+       int xp=h.Experience,coins=h.Coins;
+       bool assisted=name=="Мечник";
+       Go(place);
+       if(assisted)Pick(sky?"Позвать Иль":"Позвать Смотрителя");
+       else
+       {
+           Key(System.Windows.Input.Key.D2);Tick(4);
+           Test(h.OperateSpan()?.Value==0,"wrong first step "+label);
+           Pick("Подсказка");Key(System.Windows.Input.Key.D1);Tick(6);Capture("span-"+label);
+           Back();Reload();h=Hero();
+           Test(h.OperateSpan()?.Value==(sky?1:3) && !SealMap.Extended(h),"saved move "+label);
+           Go(place);
+           if(sky)
+           {
+               Pick("Звезда");Tick(5);Key(System.Windows.Input.Key.D2);Tick(5);Pick("Звезда");
+               foreach(string note in new[]{"harp-0","harp-1","harp-2"})CheckEffect(note);
+           }
+           else
+           {
+               Pick("Поднять +3");Tick(5);Pick("Поднять +3");Tick(5);Pick("Спустить −2");
+           }
+       }
+       Tick(5);
+       Test(!Dialog() && SealMap.Extended(h) && h.Experience==xp+(assisted?0:BridgeTrial.Experience) &&
+           h.Coins==coins,"span reward "+label);
+       ShowWorld(label);
+       Test(SealMap.Extended(h) && h.OperateSpan()==null,"span stays open "+label);
+       Go(place);
+       Test(!HasButton("Подсказка") && !HasButton("Позвать") && h.Experience==xp+(assisted?0:BridgeTrial.Experience),
+           "no second bridge reward "+label);
+       Pick(sky?"По мосту":"По настилу");
+       bool crossed=false;
+       for(int i=0;i<220 && Get("destination")!=null;i++)
+       {
+           Tick();
+           crossed|=Province.Terrain(h.Region,WorldNavigation.Cell(h.X),WorldNavigation.Cell(h.Y))=='s';
+       }
+       Test(crossed && Dialog() && HasButton(sky?"Спуститься в Ирден":"Подняться в штольню"),"crossed span "+label);
+       Back();
+    }
     void WinSeal(SealRoom room,string place)
     {
        var spec=SealArena.For(room);
@@ -910,17 +1036,8 @@ class CampaignPlaythrough {
                if(room==SealRoom.Ancient){System.Threading.Thread.Sleep(680);Tick();Capture("story-ancient-phase-"+name);}
            }
            int turn=f.State.Turn;
-           var e=f.Enemy.Position;
-           int range=Math.Abs(f.Player.X-e.X)+Math.Abs(f.Player.Y-e.Y);
-           if(f.Group && FieldChecks.GroupChoice(f,name,Click,Skill)){}
-           else if(name=="Крюкарь" && f.Landing.HasValue){Skill();Click(e);}
-           else if(name=="Мечник" && f.Marked(f.Player)) Skill();
-           else if(range<=f.AttackRange)Click(e);
-           else {
-              var approach=f.Grid.FindPath(f.Player.X,f.Player.Y,e.X,e.Y,Array.Empty<UnitBase>());
-              Click(approach[Math.Min(2,approach.Count-2)]);
-           }
-           if(f.State.Turn==turn && f.Deployed) Skill();
+           AscentPilot.Turn(h,f,Click,Skill,()=>{Key(System.Windows.Input.Key.E);Tick();},
+               ()=>{Key(System.Windows.Input.Key.T);Tick();});
            if(Fight()==null || f.State.Turn==turn)throw new Exception($"Stalled in {room} as {name} • {f.Feedback}, {f.State.Hp} hp / {f.State.EnemyHp}");
        }
        Test(f.Won && !h.HasWon(room) && h.Coins==coins && Fight()!=null,"won, await manual gate "+room);
@@ -941,6 +1058,7 @@ class CampaignPlaythrough {
     Cross("Звонница Ирдена","Подняться в Рай",SealMap.Sky);
     ShowWorld("sky");
     WinSeal(SealRoom.Choir,"Галерея ветра");
+    OpenReturnSpan(true);
     Go("Замок витража");Pick("Подсказка");Capture("story-glass");
     Key(System.Windows.Input.Key.D3);Tick();Back();Reload();h=Hero();
     Test(h.ResumeTrial(true).Glyph(2)==1 && !h.Has("glass.open"),"partial glass saved on return");
@@ -968,6 +1086,7 @@ class CampaignPlaythrough {
     else {Pick("Клапан 1");Pick("Клапан 3");}
     Tick(12);Test(h.Has("valves.open") && h.Coins==beforeLock+(name=="Друид"?0:12),"steam lock");
     ShowWorld("valves-open");
+    OpenReturnSpan(false);
     WinSeal(SealRoom.Ember,"Жерло");
     Cross("Подъёмник в штольню","Подняться в штольню","Долина");
     Go("Тарва · Постоялый двор");Pick("Спать до");Tick(2);
@@ -1003,6 +1122,8 @@ class CampaignPlaythrough {
     Test(h.Hired && h.Mounted && h.Pace>5,"mounted bridge + load");
     Go("Тарва · Почтовая станция");Tick();
     int minute=h.Minutes;
+    Pick("Повозка в Велис");Pick("Остаться на станции");
+    Test(h.Coins==purseAfter-9 && h.Minutes==minute,"no charge after review on known road");
     Pick("Повозка в Ирден");Capture("post-confirm");
     Test(!h.Mounted && h.Coins==purseAfter-9 && h.Minutes==minute,"price preview");
     Pick("Оплатить поездку");Tick();Pick("Пропустить");Tick();

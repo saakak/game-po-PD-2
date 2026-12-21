@@ -93,8 +93,30 @@ internal static class ShowcasePlaythrough
         }
         void Go(string title)
         {
-            Press(Key.J,2.4);
-            Pick(title,0);
+            var direct=(Button)w.FindName("RouteButton");
+            if(direct.IsVisible && direct.IsEnabled && Get("displayedStop") is Landmark next &&
+                next.Title.Contains(title) && !((Grid)w.FindName("Shade")).IsVisible)
+            {
+                Log(direct.Content+" • "+title);
+                bool alreadyThere=Call("Nearby") is Landmark local && local.Id==next.Id;
+                direct.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if(alreadyThere)
+                {
+                    Wait(4);
+                    Test(Get("destination")==null && ((Grid)w.FindName("Shade")).IsVisible &&
+                        ((WorldNavigation)Get("navigation")!).CanInteract(Hero(),new Point(Hero().X,Hero().Y),(Point)Call("PositionOf",next)!) &&
+                        ((TextBlock)w.FindName("SheetTitle")).Text.Contains(title),"Взаимодействие на месте • "+title);
+                    return;
+                }
+            }
+            else
+            {
+                Press(Key.J,2.4);
+                var menu=((StackPanel)w.FindName("Options")).Children.OfType<Button>();
+                if(!menu.Any(b=>b.Content is TextBlock t && t.Text.Contains(title)) &&
+                    menu.Any(b=>b.Content is TextBlock t && t.Text=="Все маршруты"))Pick("Все маршруты",.65);
+                Pick(title,0);
+            }
             var expected=Get("destination") as Landmark;
             if(expected==null || !expected.Title.Contains(title))
                 throw new InvalidOperationException($"Журнал отправил к «{expected?.Title}» вместо «{title}».");
@@ -150,7 +172,7 @@ internal static class ShowcasePlaythrough
         HearTrack(GameAudio.Velis);
         Go("Выйти на улицу");
         Wait(2);Capture("street");
-        Go("Наставница Эйра");Pick("Поднять щит");Capture("mentor");Pick("Вернуться");
+        Go("Наставница Эйра");Pick("Начать урок",2);Press(Key.D1,2);Capture("windup");Press(Key.Q,2);Capture("mentor");Pick("Вернуться");
         Go("Доска заказов");Capture("board");Pick("Принять заказ");
         Go("Засов заставы");Pick("Поднять засов");
         Go("Пещера звона");Pick("Войти в пещеру");
@@ -182,6 +204,18 @@ internal static class ShowcasePlaythrough
         Go("Гильдия");Pick("Сдать жетон");Capture("reward");
         HearTrack(GameAudio.Velis);
         Test(Hero().Reputation==3 && Hero().Coins==275 && Fingerprint()==baseline,"Награда, проверены исходные слоты");
+        if(trade)
+        {
+            int before=Hero().Coins, bid=Hero().TrophyPurse();
+            Pick("К Торну",0);
+            var arrival=clock.Elapsed;
+            while(Get("destination")!=null && (clock.Elapsed-arrival).TotalSeconds<30)Wait(.1);
+            Test(Get("destination")==null && Hero().Coins==before && bid>0,"Торн не покупает без согласия");
+            Pick("Выбрать трофеи",2);Capture("trade");
+            Pick("Продать выбранное",2);
+            Test(Hero().Coins==before+bid && Hero().TrophyPurse()==0 && Hero().Get("Медный лом")==2 &&
+                Fingerprint()==baseline,"Подтверждена продажа трофея, лом сохранён");
+        }
         Pick("Вернуться");
         Go("Доска заказов");Pick("Принять заказ «Клинок");
         Go("Кузница Торна");Pick("Стать учеником");Pick("Разогреть");Pick("Придать форму");Pick("Закалить");
@@ -222,7 +256,8 @@ internal static class ShowcasePlaythrough
             {
                 var f=Fight();
                 var enemy=f.Enemy.Position;
-                if(f.Marked(f.Player)) Press(Key.Q,2.1);
+                if(f.HealAmount>0 && f.State.Hp*2<f.State.MaxHealth) Press(Key.T,2.1);
+                else if(f.Marked(f.Player) && f.CounterDamage>0) Press(Key.Q,2.1);
                 else if(Math.Abs(enemy.X-f.Player.X)+Math.Abs(enemy.Y-f.Player.Y)==1) Click(enemy);
                 else
                 {

@@ -24,6 +24,10 @@ internal sealed partial record GuardPlan(EnemyType Kind,int Hp,int Damage,int Re
         {
             (SealRoom.Choir,EncounterId.None)=>[new(EnemyType.FallenSentinel,51,8,1,5,9)],
             (SealRoom.Foundry,EncounterId.None)=>[new(EnemyType.EmberImp,42,7,2,7,3,2)],
+            (SealRoom.None,EncounterId.CopperThieves)=>[new(EnemyType.Poacher,43,8,5,8,3,1)],
+            (SealRoom.None,EncounterId.RuneThieves)=>[new(EnemyType.Highwayman,79,11,1,6,9,2)],
+            (SealRoom.None,EncounterId.Cartguard)=>[new(EnemyType.ChthonicArcher,31,6,3,7,3,2)],
+            (SealRoom.None,EncounterId.Windwatch)=>[new(EnemyType.IronReaver,42,7,1,5,9)],
             (SealRoom.None,EncounterId.Postern)=>[new(EnemyType.GraveWalker,34,6,1,8,8)],
             _=>[]
         };
@@ -51,7 +55,7 @@ internal sealed partial record GuardPlan(EnemyType Kind,int Hp,int Damage,int Re
         var foe=EnemyFactory.CreateMob(Kind,0);
         foe.BaseStats.MaxHp=Hp;
         foe.BaseStats.Damage=Damage;
-        foe.BaseStats.AttackRange=Reach;
+        foe.BaseStats.AttackRange=CaveEncounter.Shoots(foe)?Math.Max(5,Reach):Reach;
         foe.CurrentHp=Hp;
         return foe;
     }
@@ -227,7 +231,7 @@ internal sealed partial class CaveEncounter
     internal bool Affects(EnemyBase foe,GridPosition cell)
     {
         var (strike,pattern)=Intent(foe);
-        return strike is {} aim && InPattern(cell,aim,foe,pattern);
+        return strike is {} aim && (InPattern(cell,aim,foe,pattern) || foe==Leader && EchoAt(cell));
     }
     internal int MarkCount(GridPosition cell,EnemyBase? except=null)
     {
@@ -238,15 +242,21 @@ internal sealed partial class CaveEncounter
 
     private bool InReach(EnemyBase foe,GridPosition cell)=>foe.IsAlive && Distance(cell,foe.Position)<=foe.EffectiveAttackRange &&
         (!InMine && Trial==null && Trip==null && Dungeon==null || Grid.ClearSegment(foe.WorldX,foe.WorldY,cell.X,cell.Y));
-    internal int BlockCost(EnemyBase foe)=>Math.Max(1,GuardDamage((int)foe.EffectiveDamage)-(hero.TechniqueRank>=3?1:0));
+    internal int BlockCost(EnemyBase foe)
+    {
+        int raw=(int)foe.EffectiveDamage;
+        int taken=State.GuardSpent?(raw*2+2)/3:GuardDamage(raw);
+        return Math.Max(1,taken-(hero.TechniqueRank>=3?1:0));
+    }
     internal int TotalGuardLoss=>foes.Where(foe=>Affects(foe,Player)).Sum(BlockCost);
 
     private string GroupFeedback(bool guard)
     {
-        int lost=0,pet=0,dealt=0;
+        int lost=0,pet=0,dealt=0,healed=0;
         foreach(var hit in HitsThisTurn)
         {
-            if(hit.Unit==pawn)lost+=hit.Lost;
+            if(hit.Source==HitSource.Restore)healed-=hit.Lost;
+            else if(hit.Unit==pawn)lost+=hit.Lost;
             else if(hit.Unit==Bear)pet+=hit.Lost;
             else dealt+=hit.Lost;
         }
@@ -254,13 +264,15 @@ internal sealed partial class CaveEncounter
         int misses=Replies.Count(r=>r.Result==StrikeResult.Miss);
         string action=Sound switch
         {
+            "chime"=>Played?.Silenced.Length>0?"Срыв замаха":"Перезвон",
             "hook"=>"Крюк", "bash" or "spring-bolt" or "rush"=>hero.Mastery,
-            "stone"=>"Шаг", "bear-return"=>"Морош отозван", "bear-command"=>"Морош вернулся",
+            "heal"=>"Перевязка", "stone"=>"Шаг", "bear-return"=>"Морош отозван", "bear-command"=>"Морош вернулся",
             _ when guard=>blocks>0?$"Блок ×{blocks}":"Щит",
             _=>"Атака"
         };
         var parts=new List<string>(4){action};
         if(dealt>0)parts.Add($"Врагам −{dealt}");
+        if(healed>0)parts.Add($"Герою +{healed}");
         if(lost>0)parts.Add($"Герою −{lost}");
         if(pet>0)parts.Add(hero.BearHp<=pet?"Морош ранен":$"Морошу −{pet}");
         if(misses>0)parts.Add(misses==1?"Промах врага":$"Промахи ×{misses}");
@@ -296,8 +308,38 @@ internal sealed partial class CaveEncounter
         Feedback+=$" Морош • {Bear.EffectiveDamage} урона.";
     }
 
+    internal static bool Shoots(EnemyBase foe)=>foe.Kind is EnemyType.ChthonicArcher or EnemyType.HaloArcher or EnemyType.Poacher;
+    private static readonly (int dx,int dy)[] BowSteps=[(-1,0),(1,0),(0,-1),(0,1)];
+    private int NearestAlly(GridPosition cell)=>Deployed?
+        Math.Min(Distance(cell,Player),Distance(cell,Bear!.Position)):Distance(cell,Player);
+
+    // Stay in a clear firing lane. At close quarters spend an action making
+    // space, then commit to the displayed shot even if the hero closes in.
+    private bool BowPosition(EnemyBase foe)
+    {
+        bool ready=InReach(foe,Player) || Deployed && InReach(foe,Bear!.Position);
+        int nearest=NearestAlly(foe.Position);
+        if(ready && nearest>=3)return true;
+        bool Lane(GridPosition from,GridPosition to)=>Distance(from,to)<=foe.EffectiveAttackRange &&
+            Grid.ClearSegment(from.X,from.Y,to.X,to.Y);
+        GridPosition? pick=null;
+        int best=ready?nearest:0;
+        foreach(var (dx,dy) in BowSteps)
+        {
+            GridPosition next=new(foe.GridX+dx,foe.GridY+dy);
+            int d=NearestAlly(next);
+            if(d<=best || State.TrapArmed && next==Trap || !Grid.CanStandOn(next.X,next.Y,units,foe))continue;
+            if(!Lane(next,Player) && !(Deployed && Lane(next,Bear!.Position)))continue;
+            pick=next;
+            best=d;
+        }
+        if(pick is {} at)Step(foe,at);
+        return ready || pick.HasValue;
+    }
+
     private void ApproachParty(EnemyBase foe)
     {
+        if(Shoots(foe) && BowPosition(foe))return;
         if((Group || Trip!=null) && (InReach(foe,Player) || Deployed && InReach(foe,Bear!.Position)))return;
         var path=PathTo(foe,pawn);
         var cubPath=Deployed ? PathTo(foe,Bear!) : null;
@@ -310,19 +352,30 @@ internal sealed partial class CaveEncounter
 
     private void EnemyTurns(bool guard,EnemyBase? interrupted)
     {
+        // Keep the last shape through a dodge, recovery and a break in sight.
+        // On interruption the current attack cannot create a fresh echo.
+        var echo=State.Strike==null ? State.Echo : null;
         State.Recovering=false;
         // Each unit uses its own previous warning and the current occupancy.
         // No move or new windup can hit on the same turn.
         foreach(var foe in foes)
         {
             if(State.Hp<=0)break;
-            if(!foe.IsAlive || foe==interrupted)continue;
+            if(!foe.IsAlive || foe==interrupted || Played?.Silenced.Contains(foe)==true)continue;
             var (mark,pattern)=Intent(foe);
             if(mark is not {} target){ApproachParty(foe);continue;}
-            var victim=InPattern(Player,target,foe,pattern)?Player:
-                Deployed && InPattern(Bear!.Position,target,foe,pattern)?Bear.Position:target;
+            // The ring and the current shape form one attack, even in an overlap.
+            var victim=Affects(foe,Player)?Player:
+                Deployed && Affects(foe,Bear!.Position)?Bear.Position:target;
+            if(foe==Leader && State.TowerDuel && State.Difficulty!=JourneyDifficulty.Easy &&
+                pattern>0)echo=new(target,pattern);
             ResolveStrike(foe,victim,guard);
-            if(Result==StrikeResult.Miss)ResolveTrialEcho();
+            if(Result==StrikeResult.Miss)
+            {
+                CatchChime(pattern);
+                ReturnFlame(foe);
+                ResolveTrialEcho();
+            }
             // Tower keepers overextend on a miss or a deflection.
             // They can reposition on their next action, but cannot strike
             // until the player has seen another full windup.
@@ -337,7 +390,10 @@ internal sealed partial class CaveEncounter
         {
             var foe=foes[i];
             GridPosition? target=null;
-            if(State.Hp>0 && foe.IsAlive && !(i==0 && State.Recovering))
+            // A bow has to be drawn again. A close target also gives the archer a
+            // chance to step back. No fresh warning on the release turn.
+            bool disengage=Shoots(foe) && Replies.Any(r=>r.Source==foe);
+            if(State.Hp>0 && foe.IsAlive && !disengage && !(i==0 && State.Recovering))
             {
                 if(Deployed && InReach(foe,Bear!.Position))target=Bear.Position;
                 else if(InReach(foe,Player))target=Player;
@@ -349,7 +405,6 @@ internal sealed partial class CaveEncounter
                 State.EnemyHp=hp;
                 State.Strike=target;
                 State.QuickFollow=false;
-                State.StrikePattern=NextPattern();
             }
             else
             {
@@ -360,5 +415,9 @@ internal sealed partial class CaveEncounter
                 slot.Pattern=target.HasValue?escorts[i-1].Pattern:0;
             }
         }
+        // Decide on a wide attack only after the guards have published
+        // their new warnings. Otherwise an apparent escape can be a trap.
+        State.StrikePattern=NextPattern();
+        PublishEcho(echo);
     }
 }

@@ -2,28 +2,6 @@ namespace LabyrinthOfAncients;
 
 internal sealed partial class VelisArt
 {
-    // Transparent strips over the global ground chunks. The first shallow
-    // pixel stays within three art pixels of the last dry cell.
-    internal void MeadowEdge(int left,bool north)
-    {
-        for(int i=0;i<w;i++)
-        {
-            int u=left+i;
-            int edge=12+(int)(1.8*Math.Sin(u*.11)+1.2*Math.Cos(u*.23));
-            for(int j=0;j<h;j++)
-            {
-                int dist=north ? j-edge:edge-j;
-                if(dist>5)continue;
-                int color=dist switch
-                {
-                    <-9=>0x2ba6a4, <-6=>0x35b9ae, <-4=>0x62d3bc, <-2=>0xb5eed0, <-1=>SeaShade,
-                    0=>Wood, 1=>Oak, 2=>Honey, 3=>Leaf, _=>0xb6cf62
-                };
-                Bar(i,j,1,1,color);
-            }
-        }
-    }
-
     internal void LightCourt(int style)
     {
         int baseColor=style switch{3=>0xbc9189,1=>0xba8c69,2=>0xd79c59,_=>0xde9f55};

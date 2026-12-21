@@ -15,7 +15,10 @@ public partial class MainWindow
         if(TravellerMeter.Value!=life.Hero)
         {
             TravellerMeter.Value=life.Hero;
-            TravellerReadout.Text=$"Жизнь   {life.Hero} / {f.State.MaxHealth}";
+            UpdateVitalsText(true);
+            // Do not offer treatment for a projectile still in flight.
+            if(life.Hero==f.State.Hp)ShowDressing(f);
+            else DressingButton.Visibility=Visibility.Collapsed;
         }
         if(FoeBar.Value!=life.Enemy)
         {
@@ -37,6 +40,7 @@ public partial class MainWindow
         double lift=0,shift=0;
         if(m!=null)
         {
+            (act,frame)=m.HeroPose(t,frame);
             double contact=t-m.Contact;
             int index=m.ResponseAt(f.Player,t);
             double hit=t-(index<0?m.ReturnHit:m.ReplyAt(index));
@@ -48,45 +52,31 @@ public partial class MainWindow
             }
             if(m.Act==HeroAct.Walk && m.Hero.Moves && t<m.Hero.End)
             {
-                act=HeroAct.Walk;
-                frame=m.Hero.Footfall(t);
                 var delta=m.Hero.At(t+4)-m.Hero.At(t-4);
                 if(Math.Abs(delta.X)>.0001)flip=delta.X<0;
                 lift=Math.Abs(Math.Sin(Math.PI*frame/4))*.58;
             }
             else if(m.Act!=HeroAct.Walk && (contact<208 || m.Act==HeroAct.Guard && hit<170))
             {
-                act=m.Act;
-                frame=Frame(act==HeroAct.Guard && index>=0?m.Contact+hit:t,m.Contact);
-                double wind=Arc(t/m.Contact),snap=Arc((contact+38)/176);
+                double wind=Arc(t/m.Release),snap=Arc((contact+38)/176);
                 shift=act switch
                 {
                     HeroAct.Slash or HeroAct.Bash=>-1.6*wind+3.3*snap,
                     HeroAct.Guard=>-1.4*Arc(hit/145),
                     HeroAct.Pull=>1.3*wind-1.8*Arc(contact/168),
-                    HeroAct.Shoot or HeroAct.Spring=>-1.9*Arc(contact/124),
+                    HeroAct.Shoot or HeroAct.Spring=>-1.9*Arc((t-m.Release)/124),
                     _=>snap-wind
                 };
                 if(act==HeroAct.Spring)lift=5.1*Arc((t-68)/207);
                 if(act is HeroAct.Call or HeroAct.Rise)lift=1.5*Arc((t-42)/219);
             }
-            if(response.Counter>0 && hit is >=68 and <300)
-            {
-                act=HeroAct.Slash;
-                frame=Frame(hit-68,63,160);
-                shift=3*Arc((hit-72)/183);
-            }
-            if(response.Result==StrikeResult.Hit && hit is >=0 and <176)
-            {
-                act=HeroAct.Hurt;
-                frame=Frame(hit,49,127);
-                shift=-3.1*Arc(hit/176);
-            }
+            if(response.Counter>0 && hit is >=68 and <275)shift=3*Arc((hit-72)/183);
+            if(act==HeroAct.Hurt)shift=-3.1*Arc(hit/176);
         }
         var feet=p+new Vector(0,px*6);
         dc.DrawEllipse(Ink("#8523142A"),null,feet,px*(8-lift*.27),2*px);
         var at=feet+dir*(shift*px)-new Vector(0,lift*px);
-        var sprite=VelisArt.Fighter(story.Name,story.TrainingStage,act,frame,flip,weapon:story.WeaponArt);
+        var sprite=VelisArt.Fighter(story.Name,story.TrainingStage,act,frame,flip,weapon:story.WeaponArt,aimY:dir.Y);
         dc.DrawImage(sprite,new Rect(Pixel(at-new Vector(VelisArt.FootX*px,VelisArt.FootY*px)),
             new Size(Math.Round(px*VelisArt.PoseWidth),Math.Round(px*VelisArt.PoseHeight))));
     }
@@ -120,7 +110,7 @@ public partial class MainWindow
             }
             if(m.Bear.Moves && t<m.Bear.End)
             {
-                frame=1+(m.Bear.Footfall(t)/4)%2;
+                frame=VelisArt.BearStep(m.Bear.Footfall(t));
                 rise+=Arc((t-m.Bear.Start)/(m.Bear.End-m.Bear.Start))*(m.Act==HeroAct.Rush?4:1.55);
             }
             if(m.BearAttacks && hit is >=-84 and <184)
@@ -148,6 +138,20 @@ public partial class MainWindow
     private void PaintContact(DrawingContext dc,CaveEncounter f,TurnMotion m,double t,Point player,Point enemy,Point? cub,double px)
     {
         var ink=new MotionInk(dc,px);
+        if(m.Chime!=null || m.Caught>=0)PaintChime(dc,m,t,player,px);
+        if(m.Pulses.Length>0)PaintLegend(dc,m,t,player,px);
+        if(m.Cue=="heal")
+        {
+            double u=(t-m.Contact+46)/322;
+            if(u>=0 && u<=1)
+            {
+                var c=player-new Vector(0,px*(7+u*12));
+                double r=px*(1+Arc(u)*2);
+                ink.Line(c-new Vector(r,0),c+new Vector(r,0),Mint,2);
+                ink.Line(c-new Vector(0,r),c+new Vector(0,r),Mint,2);
+                ink.Spark(player,u,Mint,6);
+            }
+        }
         var hand=player-new Vector(0,px*2);
         var start=Arena(m.From.Hero)-new Vector(0,px*2);
         var aim=Arena(m.From.Enemy)-new Vector(0,px*3);
@@ -168,7 +172,7 @@ public partial class MainWindow
                 if(m.Counter>0 && !f.Group)
                 {
                     ink.Sweep(hand,dir,(reply-72)/155,Gold,16,true);
-                    ink.Spark(target,(reply-131)/147,Gold);
+                    ink.Spark(target,(reply-CounterDelay)/147,Gold);
                 }
                 break;
             case HeroAct.Bash:
@@ -183,18 +187,18 @@ public partial class MainWindow
                 }
                 break;
             case HeroAct.Pull:
-                if(t<339)
+                if(t>=m.Release && t<m.Enemy.End+130)
                 {
-                    var tip=hit<0?start+(aim-start)*Smooth(t/m.Contact):
-                        target+(hand-target)*Smooth((hit-103)/130);
-                    ink.Chain(hand+dir*px*3,tip,hit<0?1:hit<100?0:2.7);
+                    var tip=hit<0?start+(aim-start)*Smooth((t-m.Release)/(m.Contact-m.Release)):
+                        target+(hand-target)*Smooth((t-m.Enemy.End)/130);
+                    ink.Chain(hand+dir*px*3,tip,hit<0?1:t<m.Enemy.End?0:2.7);
                     ink.Spark(aim,hit/126,Frost,5,7);
                 }
                 break;
             case HeroAct.Shoot:
             case HeroAct.Spring:
             case HeroAct.Thorn:
-                ink.Dart(start+dir*px*6,aim,(t-20)/(m.Contact-20),glow,m.Act==HeroAct.Thorn);
+                ink.Dart(start+dir*px*6,aim,(t-m.Release)/(m.Contact-m.Release),glow,m.Act==HeroAct.Thorn);
                 if(m.Act==HeroAct.Spring && t is >=68 and <272)
                     ink.Spark(start+new Vector(0,px*7),(t-68)/204,Frost,6,6);
                 if(m.Act==HeroAct.Thorn && t<m.Contact)
@@ -234,11 +238,12 @@ public partial class MainWindow
         }
         if(m.TrapFired)ink.Spark(Arena(CaveEncounter.Trap),(t-m.TrapAt)/185,Lava,8,7);
         if(f.Group)return;
-        if(m.Result!=StrikeResult.None && reply is >-74 and <225)
+        if(m.Result!=StrikeResult.None && reply is >-148 and <225)
         {
             var at=Arena(m.Impact)-new Vector(0,px*2);
             var toward=Direction(enemy,at);
-            if((enemy-at).Length>px*25)ink.Dart(target,at,(reply+74)/74,Lava);
+            if(CaveEncounter.Shoots(m.Focus))ink.Arrow(target,at,(reply+148)/148);
+            else if((enemy-at).Length>px*25)ink.Dart(target,at,(reply+74)/74,Lava);
             if(m.Result==StrikeResult.Miss)
             {
                 ink.Rake(at,toward,(reply+40)/196,Frost);

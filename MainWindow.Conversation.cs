@@ -44,12 +44,12 @@ public partial class MainWindow
         var id=p.Id switch {"mailSouth" or "mailNorth" when TessaAtPost=>"tessa",_=>p.Id};
         bool offDuty=Routine.ById.TryGetValue(id,out var npc) && npc.Merchant && story.HoursOpen==0;
         if(!offDuty && (Voices.ContainsKey(id) || npc?.Passer==true))
-            Conversation(id,p.Title);
+            Conversation(id,p.Title,opening:true);
         else if(id is not ("street" or "home" or "kilnHome") && SheetTitle.Text==p.Title ||
             id=="door" && SheetTitle.Text=="Восточная застава")
             Conversation(id,p.Title,true);
     }
-    private void Conversation(string who,string title,bool thing=false)
+    private void Conversation(string who,string title,bool thing=false,bool opening=false)
     {
         if(Speech.Visibility==Visibility.Visible)return;
         string name=thing?title:Voices.GetValueOrDefault(who,title.Split('·')[0].Trim());
@@ -61,6 +61,10 @@ public partial class MainWindow
             "sleep" or "inn" or "bunk"=>HudArt.House, "garden"=>HudArt.Potion,
             "cave" or "mine"=>HudArt.Skull, "door" or "eastgate"=>HudArt.Steps,
             "well" or "rift"=>HudArt.Bell, "exchange" or "atelier" or "grocer" or "shells"=>HudArt.Coins,
+            _ when RoadThreat.ById.TryGetValue(who,out var danger)=>story.Closed(danger.Trip)?HudArt.Shield:
+                Art($"trail-guard/{danger.Event}/0",32,30,a=>a.RoadOpponent(danger.Trip,false,false)),
+            _ when RiverHouse.ById.TryGetValue(who,out var hut)=>SeatedSprite(hut.Style,0),
+            _ when TrailStop.ById.TryGetValue(who,out var stop)=>StopIcon(stop),
             _=>RoadDungeon.Find(who)!=null?HudArt.Skull:HudArt.Map
         };
         else face=Routine.ById.GetValueOrDefault(who) is {Passer:true} person?PasserFrame(person.Sprite,0):
@@ -71,6 +75,24 @@ public partial class MainWindow
         {
             WriteLine(line.Text,name);
             Options.Children.Remove(line);
+        }
+        // Keep the action and all answers available before the optional pages.
+        // Leave lore, warnings, prices and results of later choices untouched.
+        if(opening)
+        {
+            string? lead=who switch
+            {
+                "guild" when story.Has("watch.badge") && !story.Has("watch.paid")=>"Жетон у тебя? Покажи. Награду выдам сразу.",
+                "guild" when story.MayCertify=>"Два заказа выполнены. Подтверди ранг D, чтобы войти в Ирден.",
+                "archive" when story.OrderBlade!=null=>"Это мой клинок? Передай его мне.",
+                "forge" when story.Has("parcel.taken") && !story.Has("parcel.signed")=>"Клейма от Рен? Давай посылку, я подпишу расписку.",
+                "forge" when story.OrderBlade!=null=>"Клинок готов. Отнеси Лете в архив.",
+                "forge" when !story.Has("awake")=>"За первым приёмом иди к Эйре. Она у колодца.",
+                "forge" when story.ApprenticeEligible=>"Покажу, как ковать. Первая заготовка за мой счёт.",
+                "forge" when story.Smith=>"Что будем делать у горна?",
+                _=>null
+            };
+            if(lead!=null)speechPages.Insert(0,lead);
         }
         if(speechPages.Count==0)speechPages.Add(who switch
         {
@@ -98,7 +120,7 @@ public partial class MainWindow
         SpeakerArt.Width=thing?96:138;
         SpeakerArt.Margin=thing?new Thickness(4,0,18,0):new Thickness(-6,0,-1,0);
         SpeakerArt.Source=face;
-        RenderOptions.SetBitmapScalingMode(SpeakerArt,thing?BitmapScalingMode.HighQuality:BitmapScalingMode.NearestNeighbor);
+        RenderOptions.SetBitmapScalingMode(SpeakerArt,thing && !RoadThreat.ById.ContainsKey(who) && !RiverHouse.ById.ContainsKey(who)?BitmapScalingMode.HighQuality:BitmapScalingMode.NearestNeighbor);
         AnswerArt.Source=EquippedPortrait();
         AnswerName.Text=story.Name;
         foreach(var b in Options.Children.OfType<Button>())
@@ -116,8 +138,8 @@ public partial class MainWindow
             b.MinHeight=36;
             if(replies.Count==1 && !leave && b.IsEnabled)
             {
-                b.Background=Ink("#194548");
-                b.BorderBrush=Ink("#4D9C93");
+                b.Background=Ink("#246047");
+                b.BorderBrush=Ink("#8ACF7C");
             }
         }
         Shade.Background=new LinearGradientBrush(Color.FromArgb(8,3,7,17),Color.FromArgb(130,3,7,17),90);
@@ -152,11 +174,15 @@ public partial class MainWindow
         SpeechLine.Text=speechPages[currentPage];
         SpeechScroll.ScrollToTop();
         SpeechPager.Visibility=speechPages.Count>1?Visibility.Visible:Visibility.Collapsed;
+        bool opening=currentPage==0;
+        PageNext.Content=opening?"Подробнее  ›":"Дальше  ›";
+        PageStart.Visibility=PagePrevious.Visibility=SpeechCount.Visibility=opening?Visibility.Collapsed:Visibility.Visible;
         SpeechCount.Text=$"{currentPage+1} / {speechPages.Count}";
         PagePrevious.IsEnabled=currentPage>0;
         PageNext.IsEnabled=currentPage+1<speechPages.Count;
         SpeechLine.BeginAnimation(OpacityProperty,new DoubleAnimation(.55,1,TimeSpan.FromMilliseconds(100)));
     }
+    private void PageStart_Click(object sender,RoutedEventArgs e)=>ShowPage(0);
     private void PageNext_Click(object sender,RoutedEventArgs e)=>ShowPage(currentPage+1);
     private void PagePrevious_Click(object sender,RoutedEventArgs e)=>ShowPage(currentPage-1);
     private bool AnswerKey(Key key)
@@ -169,6 +195,7 @@ public partial class MainWindow
             _=>-1
         };
         if(key is Key.Space or Key.Right){ShowPage(currentPage+1);return true;}
+        if(key==Key.Home){ShowPage(0);return true;}
         if(key==Key.Left){ShowPage(currentPage-1);return true;}
         if(n<0 || n>=replies.Count)return false;
         var button=replies[n];

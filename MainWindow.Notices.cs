@@ -113,9 +113,9 @@ public partial class MainWindow
         Back();
     }
 
-    private void NoticeJournal()
+    private void NoticeJournal(bool history)
     {
-        var orders=Notice.All.Where(n=>story.Job(n.Key)!=null).OrderByDescending(n=>n.Key==story.Tracking)
+        var orders=Notice.All.Where(n=>story.Job(n.Key)!=null && (history || story.OnJob(n.Key))).OrderByDescending(n=>n.Key==story.Tracking)
             .ThenByDescending(n=>story.OnJob(n.Key)).ToList();
         if(orders.Count==0)return;
         Section("Городские доски");

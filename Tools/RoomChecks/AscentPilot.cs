@@ -6,7 +6,7 @@ using LabyrinthOfAncients.Models;
 // Actions go through the public turn API or the corresponding real WPF input.
 internal static class AscentPilot
 {
-    internal static void Turn(Chronicle s,CaveEncounter f,Action<GridPosition> click,Action skill,Action mastery)
+    internal static void Turn(Chronicle s,CaveEncounter f,Action<GridPosition> click,Action skill,Action mastery,Action heal)
     {
         static int Dist(GridPosition a, GridPosition b)=>Math.Abs(a.X-b.X)+Math.Abs(a.Y-b.Y);
         var visible=f.Foes.Where(e=>e.IsAlive).OrderByDescending(e=>f.Affects(e,f.Player))
@@ -22,6 +22,9 @@ internal static class AscentPilot
                 (raw==0 || raw<=foe.EffectiveDamage && f.Affects(foe,f.Player) || raw<s.BattleHealth/6 && raw*3<f.State.Hp))
             {click(foe.Position);return;}
         }
+        if(f.HealAmount>0 && f.State.Hp*5<=f.State.MaxHealth*(danger?2:3) &&
+            (raw<f.HealAmount || raw>=f.State.Hp && raw<f.State.Hp+f.HealAmount))
+        {heal();return;}
         // Two adjacent melee units can alternate their warnings indefinitely.
         // Trade one survivable hit for a two-shot kill instead of running in a loop.
         if(hook && visible.Length>1 && raw>0 && raw*3<f.State.Hp)
@@ -31,7 +34,7 @@ internal static class AscentPilot
                 if(f.AttackProblem==null && f.FocusLife<=2*f.AttackDamage)
                 {click(foe.Position);return;}
             }
-        if(s.MasterRank>0 && f.TurnsLeft==0)
+        if(s.MasterRank>0 && f.TurnsLeft==0 && (f.Bear==null || f.Deployed))
         {
             foreach(var foe in visible)
             {
@@ -47,6 +50,9 @@ internal static class AscentPilot
             foreach(var foe in visible)
             {
                 f.Inspect(foe.Position);
+                // A hook stops one windup. A second attacker can still finish us.
+                int through=raw-(f.Affects(foe,f.Player)?(int)foe.EffectiveDamage:0);
+                if(through>0 && through*2>=f.State.Hp)continue;
                 if(f.Landing is {} at && (f.State.TrapArmed && at==CaveEncounter.Trap ||
                     danger && f.Affects(foe,f.Player) || f.AttackProblem!=null))
                 {skill();click(foe.Position);return;}
@@ -55,12 +61,17 @@ internal static class AscentPilot
         // Against a ranged keeper a dodge can leave a swordsman outside
         // melee range for the whole opening. Punish the end of the combo
         // with the shield if the counter is safe.
+        // In a corner the only safe dodge can make the next turn a return
+        // trip to the same tile. Use the visible counter window instead.
         if(blade && danger && f.IsKeeper && !f.State.QuickFollow && f.CounterDamage>0 &&
-            f.AttackProblem!=null && 3*f.TotalGuardLoss<f.State.Hp)
+            (f.AttackProblem!=null || f.EchoActive && !f.Steps().Keys.Any(p=>p!=f.Player &&
+                !f.Marked(p) && Dist(p,f.Enemy.Position)==1)) && 3*f.TotalGuardLoss<f.State.Hp)
         {skill();return;}
-        if(blade && danger && (f.TotalGuardLoss<s.BattleHealth/25 || f.Remaining>1 || f.FocusLife<=f.CounterDamage))
+        if(blade && danger && f.Foes.Any(e=>f.Affects(e,f.Player) && f.CounterAgainst(e)>0) &&
+            (f.TotalGuardLoss<s.BattleHealth/25 || f.Remaining>1 || f.FocusLife<=f.CounterDamage || !f.State.TowerDuel))
         {skill();return;}
-        if(!danger || (raw*2<f.State.Hp || raw<s.BattleHealth/8 && raw<f.State.Hp) && (raw<s.BattleHealth/7 ||
+        if(!danger || visible.Length==1 && raw*2<f.State.Hp && !f.State.TowerDuel && (blade || s.MasterRank==0 || f.State.Turn%3==0) ||
+            (raw*2<f.State.Hp || raw<s.BattleHealth/8 && raw<f.State.Hp) && (raw<s.BattleHealth/7 ||
             !blade && raw*2<s.BattleHealth && visible.Length==1 && f.FocusLife<2*f.AttackDamage))
         {
             foreach(var foe in visible)
@@ -88,6 +99,9 @@ internal static class AscentPilot
                 bool shot=d<=f.AttackRange && f.Grid.ClearSegment(p.X,p.Y,e.GridX,e.GridY);
                 int rating=shot?(blade?0:f.AttackRange-d)*4:20+d*3;
                 if(d>e.EffectiveAttackRange && shot)rating-=9;
+                // Coming out from behind a pillar, leave a lane for the hook.
+                // Alternating cover and a melee dead end makes no progress.
+                if(hook && f.State.TowerDuel && !danger && d==1)rating+=34;
                 if(hook && (p.X==e.GridX || p.Y==e.GridY))rating-=2;
                 best=Math.Min(best,rating);
             }
@@ -99,7 +113,7 @@ internal static class AscentPilot
             return best;
         }
         var step=moves.OrderBy(Score).ThenByDescending(p=>Dist(p,f.Player)).First();
-        if(blade && danger && (f.Marked(step) || f.Enemy.EffectiveAttackRange>1 && f.TotalGuardLoss<s.BattleHealth/15))
+        if(blade && danger && !f.State.GuardSpent && f.Marked(step) && f.TotalGuardLoss<raw)
         {skill();return;}
         click(step);
     }

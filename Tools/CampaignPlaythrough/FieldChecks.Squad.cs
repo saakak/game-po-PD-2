@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using LabyrinthOfAncients;
 using LabyrinthOfAncients.Engine;
 using LabyrinthOfAncients.UI;
 
@@ -10,6 +11,52 @@ internal sealed partial class FieldChecks
 {
     // Fixed positions make simultaneous strikes reproducible. Everything
     // after Begin, including saving, reloading and input, runs in MainWindow.
+    private void FieldMedicine()
+    {
+        New("Мечник");
+        var site=RoadDungeon.All[0];
+        var h=new Chronicle{Name="Мечник",Region=site.Door.Region,X=site.Door.X,Y=site.Door.Y+1,Experience=400};
+        h.Flags.UnionWith(["awake","door","help.off"]);
+        h.Values["floor."+site.Id]=1;
+        var room=h.Descend(site).State;
+        // Isolate the same archer as the second crypt room. No changes to
+        // hero HP, equipment, consumables, aim or turn counters.
+        room.Guards[0].Hp=room.Guards[1].Hp=0;
+        call("Begin",h);tick(3);
+        var button=(Button)w.FindName("DressingButton");
+        int full=Combat.State.Hp;
+        KeyPress(Key.T);
+        Test(Combat.State.Turn==0 && !button.IsVisible,"no dressing at full health");
+        Tile(new(2,6));
+        Test(Combat.State.Strike==Combat.Player && Combat.State.Hp==full && Combat.Leader.GridX==6,"ranged intent");
+        ReadyShot("bow-aim");
+        KeyPress(Key.Q);
+        var m=(TurnMotion)get("turnMotion");
+        Test(m.Replies.Length==1 && m.Replies[0].Counter==0 && Combat.State.GuardSpent,"ranged block");
+        m.Started=Stopwatch.GetTimestamp()-(long)(Stopwatch.Frequency*((m.ReplyAt(0)-86)/1000d));
+        tick(1);capture("bow-flight");
+        ReadyShot("bow-recovery");
+        int wounded=Combat.State.Hp;
+        Reload();
+        Test(Combat.State.Hp==wounded && wounded<full && button.IsVisible && button.IsEnabled &&
+            Combat.State.GuardSpent && Combat.State.Strike==null,"saved reload and aid prompt");
+        int turn=Combat.State.Turn;
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));tick(1);
+        Test(Combat.State.Turn==turn+1 && Combat.State.Hp==full && !Combat.State.GuardSpent &&
+            State.DressingSpent && Combat.State.Strike==Combat.Player,"dressing on draw turn");
+        KeyPress(Key.Q);
+        wounded=Combat.State.Hp;
+        turn=Combat.State.Turn;
+        Reload();KeyPress(Key.T);
+        Test(Combat.State.Hp==wounded && Combat.State.Turn==turn && !button.IsEnabled,"no second dressing");
+        call("ActionButton_Click",null,new RoutedEventArgs());tick(2);
+        Reload();
+        Test(Combat==null && State.JourneyHealth==wounded && State.DressingSpent,"retreat keeps wounds");
+        KeyPress(Key.F);Pick("Пройти в коридор");Go("Войти в зал");
+        Test(Combat?.State.Hp==wounded && Combat.HealAmount==0,"no healing through a hallway");
+        Console.WriteLine("WPF: distance shot, blocked arrow, aid button, reload, retreat and re-entry passed.");
+    }
+
     private void Squads()
     {
         Chronicle Start(string role="Мечник",int level=2)
@@ -78,11 +125,22 @@ internal sealed partial class FieldChecks
         var guard=(TurnMotion)get("turnMotion");
         Test(guard.Replies.Length==3 && Combat.State.Hp==health-loss && Text("StatusLine").Contains("Блок ×3"),
             "Q resolves all three");
+        var committed=Combat.State.Turn;
+        At(guard,2);
+        typeof(MainWindow).GetMethod("JourneyKey",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+            .Invoke(w,new object[]{Key.Q});
+        typeof(MainWindow).GetMethod("SelectCell",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+            .Invoke(w,new[]{call("Arena",Combat.Leader.Position)});
+        Test(Combat.State.Turn==committed && Combat.State.Hp==health-loss && get("turnMotion")==guard,
+            "a repeated Q and click during the same strike spend no extra turn");
         for(int i=0;i<guard.Replies.Length;i++)
         {
             int ms=guard.ReplyAt(i);
             var hit=guard.Replies[i];
-            Test(hit.Result==StrikeResult.Block && hit.Counter>0 &&
+            Test(guard.HeroPose(ms)==(HeroAct.Guard,4) &&
+                (hit.Counter>0 ? guard.HeroPose(guard.CounterAt(i))==(HeroAct.Slash,4) : guard.HeroPose(guard.CounterAt(i)).Item1!=HeroAct.Slash) &&
+                (i+1==guard.Replies.Length || guard.ReplyAt(i+1)>guard.CounterAt(i)+65),"shield and counter stay visible");
+            Test(hit.Result==StrikeResult.Block && (i==0 ? hit.Counter==0:hit.Counter>0) &&
                 guard.ResponseAt(Combat.Player,ms)==i &&
                 guard.LifeAt(ms-1).Hero-guard.LifeAt(ms).Hero==hit.Lost &&
                 guard.LifeOf(hit.Source,ms+130)-guard.LifeOf(hit.Source,ms+131)==hit.Counter,
@@ -141,7 +199,8 @@ internal sealed partial class FieldChecks
         Test(Combat.State.Turn==turn && !Combat.SpecialAim && Combat.State.Hp==0,"no posthumous actions");
         At(fatal,fatal.LastHeroHit+90);capture("squad-defeat");
         At(fatal,fatal.Duration+1);tick(2);
-        Test(Combat==null && State.Coins==wallet && Text("StatusLine").Contains("Поражение"),"return after the fatal hit only");
+        Test(Combat==null && State.Coins==wallet && ((FrameworkElement)w.FindName("TrailNotice")).IsVisible &&
+            Text("TrailMessage").Contains("Поражение") && !string.IsNullOrEmpty(Text("StatusLine")),"return after the fatal hit only");
         Reload();
         Test(Combat==null && State.Coins==wallet && Trail.Nearby(State,RoadDungeon.All[0].Door),
             "reload at the same entrance, no loot");

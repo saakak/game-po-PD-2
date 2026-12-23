@@ -1,6 +1,8 @@
-# Лабиринт Древних · Спуск во Мрак
+# Архив иллюстраций
 
-**[Скачать игру для Windows x64 · ZIP, 100 МиБ](https://github.com/saakak/game-po-PD-2/archive/refs/heads/codex/windows-x64.zip)** &nbsp; · &nbsp; [Руководство](../README.md) &nbsp; · &nbsp; [Проверки](../TEST_REPORT.md)
+Эта подборка относится к предыдущему оформлению. [Открыть актуальные снимки](../screenshots.md).
+
+**[Скачать игру для Windows x64 · ZIP](https://github.com/saakak/game-po-PD-2/archive/refs/heads/codex/windows-x64.zip)** &nbsp; · &nbsp; [Руководство](../guide.md) &nbsp; · &nbsp; [Проверки](../../TEST_REPORT.md)
 
 Под Велисом снова звонит колокол. Горожане пропадают, а бывшие защитники возвращаются изменившимися. Выберите Мечника, Друида или Крюкаря и выясните, что случилось под городом.
 
@@ -85,4 +87,4 @@
 dotnet run -c Release --project .\LabyrinthOfAncients.csproj
 ```
 
-[Графика и звук](../ASSETS.md) · [Сторонние материалы](../THIRD_PARTY_ASSETS.md) · [История изменений](../CHANGELOG.md)
+[Графика и звук](../../ASSETS.md) · [Сторонние материалы](../../THIRD_PARTY_ASSETS.md) · [История изменений](../../CHANGELOG.md)

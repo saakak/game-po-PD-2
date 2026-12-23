@@ -12,9 +12,12 @@ New-Item -ItemType Directory -Path $stage | Out-Null
 dotnet publish (Join-Path $root 'LabyrinthOfAncients.csproj') -c Release -r win-x64 --self-contained true -o $stage
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
 
-foreach ($item in @('Играть.cmd','README.md','ASSETS.md','THIRD_PARTY_ASSETS.md','TEST_REPORT.md','CHANGELOG.md')) {
+foreach ($item in @('Играть.cmd','ASSETS.md','THIRD_PARTY_ASSETS.md','TEST_REPORT.md','CHANGELOG.md')) {
     Copy-Item -LiteralPath (Join-Path $root $item) -Destination $stage
 }
+# Ship the player guide with the standalone build, keeping its local attribution link usable.
+$manual = Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $root 'docs/guide.md')
+[IO.File]::WriteAllText((Join-Path $stage 'README.md'),$manual.Replace('](../ASSETS.md)','](ASSETS.md)'),[Text.UTF8Encoding]::new($false))
 # The production notes in the portable version refer to the source repository.
 # PNG images themselves are already embedded in LabyrinthOfAncients.dll.
 $notes = Join-Path $stage 'ASSETS.md'

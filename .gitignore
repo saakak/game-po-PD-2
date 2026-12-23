@@ -5,3 +5,6 @@ SaveData/
 *.user
 artifacts/
 __pycache__/
+*.suo
+*_wpftmp.csproj
+campaign-qa.flag

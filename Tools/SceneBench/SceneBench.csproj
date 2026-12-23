@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../VelisArt*.cs" />
+    <Compile Include="../../UI/Art/**/VelisArt*.cs" />
     <Compile Include="../../Engine/*.cs;../../Models/*.cs;../../UI/IsometricRenderer.cs;../../UI/DungeonArt.cs;../../UI/MotionInk.cs;../../UI/SpellMotion.cs;../../UI/IsometricRenderer.Effects.cs;../../UI/TurnMotion.cs" />
     <Content Include="../../Assets/Visuals/Dungeon/*.png" Link="Assets/Visuals/Dungeon/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -150,6 +150,8 @@ internal sealed partial class FieldChecks(MainWindow w,InvokeGame call,Func<stri
         switch(mode)
         {
             case "gear":GearSwap();break;
+            case "chartPace":ChartPace();break;
+            case "pairs":GearPairs();break;
             case "isolation":ShowcaseIsolation();break;
             case "byways":BywayJourney();break;
             case "ascent":ClimbTower(true);break;
@@ -194,6 +196,8 @@ internal sealed partial class FieldChecks(MainWindow w,InvokeGame call,Func<stri
             case "raids":RoadFights(true);break;
             case "aid":FieldMedicine();break;
             case "foes":FoeSprites();break;
+            case "techniques":MobTechniques();break;
+            case "world":WorldChartRun();break;
             case "express":ExpressRoads();break;
             case "roadAtlas":RoadAtlas();break;
             case "rivers":Rivers();break;

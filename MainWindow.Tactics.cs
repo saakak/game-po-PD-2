@@ -69,7 +69,7 @@ public partial class MainWindow
             });
             Say("Ур. 2   ·   Стартового оружия хватит. После победы выйди через арку.");
         }
-        if(blocked==null)Choice("Войти в пещеру   ·   −25 энергии за победу",StartFight);
+        if(blocked==null)BattleChoice("Войти в пещеру   ·   −25 энергии за победу",StartFight);
         Back();
     }
     private void StartFight()
@@ -82,6 +82,36 @@ public partial class MainWindow
 
     private bool Resolving(CaveEncounter room)=>turnMotion is {} motion && motion.Owner==room &&
         !room.Won && motion.Age<motion.ReadyAt;
+
+    // The entrance sheet covers the travel HUD. Use the same single dressing
+    // without entering the room, advancing time or consuming an entry ticket.
+    private void BattleChoice(string label,Action enter,ImageSource? icon=null)
+    {
+        var entry=Choice(label,enter);
+        if(icon!=null)Illustrated(entry,icon);
+        int health=story.JourneyHealth,maximum=story.BattleHealth;
+        if(health>=maximum || fight!=null)return;
+        int amount=story.TravelHeal;
+        if(amount<=0)
+        {
+            Say($"Здоровье {health}/{maximum}   ·   Бинт потрачен. Сон восстановит силы.");
+            return;
+        }
+        System.Windows.Controls.Button? aid=null;
+        aid=Choice($"Перевязка   ·   {health} → {health+amount} из {maximum}   ·   1 бинт",Use);
+        Illustrated(aid,HudArt.Heart);
+        void Use()
+        {
+            if(aid==null)return;
+            int index=Options.Children.IndexOf(aid);
+            if(index<0 || !story.DressOnRoad())return;
+            RemoveReply(aid);
+            Options.Children.Insert(index,Line($"Здоровье {story.JourneyHealth}/{maximum}   ·   Бинт использован",15,"#A6E5B4",true));
+            RefreshWorldReadout();
+            gameAudio.PlayCue("heal");
+        }
+    }
+
     private void ShowDressing(CaveEncounter? f)
     {
         int amount=f?.HealAmount??story.TravelHeal;
@@ -91,12 +121,15 @@ public partial class MainWindow
         DressingButton.Visibility=shown?Visibility.Visible:Visibility.Collapsed;
         FoeBox.Margin=new Thickness(0,shown?39:0,0,0);
         if(!shown)return;
+        // The travelling map spans the header row. The battle surface starts
+        // below it already, so only offset the travel control.
+        DressingButton.Margin=new Thickness(12,3+(f==null?Journey.RowDefinitions[0].Height.Value:0),0,0);
         DressingButton.IsEnabled=amount>0;
         bool danger=f is {Won:false};
         string life=danger?"":$"{hp}/{max}   ·   ";
         DressingButton.Content=life+(amount>0?$"T   +{amount}"+(danger?"  ·  ход":""):"Бинт ×0");
         DressingButton.ToolTip=amount>0?
-            $"Перевязка  +{amount} здоровья. "+(danger?"Займёт ход. ":"")+"Новый бинт после победы или сна.":
+            (f?.DewActive==true?"Живая роса   ·   ":"")+$"Перевязка  +{amount} здоровья. "+(danger?"Займёт ход. ":"")+"Новый бинт после победы или сна.":
             "Бинт использован. Победи в бою или выспись.";
     }
 
@@ -189,6 +222,16 @@ public partial class MainWindow
                 float gain=i==0?1f:.78f;
                 gameAudio.PlayCue(reply.Cue,delay,from,gain*(reply.Result==StrikeResult.Hit?.74f:.39f));
                 gameAudio.PlayCue(reply.ImpactCue,delay+88,Pan(reply.At.X),gain);
+                if(reply.Technique is {} move)
+                {
+                    string accent=move.Trait switch
+                    {
+                        StrikeTrait.Heavy=>"maul",StrikeTrait.Volley=>"bolt",
+                        StrikeTrait.Siphon=>"bell-catch",StrikeTrait.Finisher=>"claw",
+                        StrikeTrait.Pierce=>"counter",_=>"burn"
+                    };
+                    gameAudio.PlayCue(accent,move.Trait==StrikeTrait.Volley?Math.Max(0,delay-54):delay+43,from,gain*.45f);
+                }
                 if(reply.Counter>0)gameAudio.PlayCue("counter",motion.CounterAt(i),from,gain*.85f);
             }
             if(f.State.Hp<=0)
@@ -311,7 +354,7 @@ public partial class MainWindow
             TacticalCards.Visibility=Visibility.Collapsed;
             StatusLine.Text="Последний удар…";
         }
-        if(pendingSave) StatusLine.Text="Файл сохранения занят. Повторяем запись…";
+        if(pendingSave) StatusLine.Text=SaveNotice;
         saveNoticeShown=pendingSave;
         PaintFightFrame(f);
     }
@@ -319,7 +362,7 @@ public partial class MainWindow
     {
         // A hidden or not-yet-arranged viewport can report zero size.
         // Wait for layout before drawing the 12-pixel insets of a tell.
-        if(Cell<14)return;
+        if(Cell<14 || composingScene)return;
         if(walkingToAction && !InClearedWalk(f))
         {
             DrawFight();
@@ -334,8 +377,6 @@ public partial class MainWindow
             if(turnMotion is {} fall && fall.Age>=fall.LastHeroHit)StatusLine.Text="Поражение   ·   Возвращение ко входу";
         }
         else RefreshTip();
-        using var dc=StartFrame();
-        PaintCrypt(dc,f);
-        dc.Pop();
+        PaintScene(false,f);
     }
 }

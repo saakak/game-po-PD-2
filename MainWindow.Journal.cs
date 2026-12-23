@@ -34,9 +34,12 @@ public partial class MainWindow
         _=>HudArt.Steps
     };
 
-    private void JournalTrail()
+    private void JournalTrail(Landmark? target)
     {
-        if(story.Has("blade.paid") || story.CurrentJob()!=null || story.SeaGoal()!=null)return;
+        if(story.Has("blade.paid") || story.CurrentJob()!=null || story.SeaGoal()!=null ||
+            story.Region is not ("Долина" or "Дом") || story.Road!=null || target==null ||
+            target.Id is not ("street" or "home" or "sleep" or "training" or "mentor" or "board" or
+                "door" or "cave" or "guild" or "forge" or "archive"))return;
         (ImageSource art,string title,bool done)[] phases=story.Has("watch.paid")?
         [
             (HudArt.Order,"Заказ",story.Has("blade.taken")),
@@ -58,13 +61,26 @@ public partial class MainWindow
         {
             bool active=!done && next;
             if(active)next=false;
+            // Getting out of the house or resting comes before the next
+            // mission. Link only the stop we can actually reach right now.
+            bool via=active && target.Id is "street" or "home" or "sleep";
+            string label=via ? target.Id switch {"street"=>"На улицу","sleep"=>"Отдых",_=>"Домой"} : title;
             var stage=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};
-            var icon=BadgeImage(art,32);
+            var icon=BadgeImage(via?HudArt.House:art,32);
             icon.Margin=new Thickness(0,1,0,2);
             icon.HorizontalAlignment=HorizontalAlignment.Center;
             stage.Children.Add(icon);
-            stage.Children.Add(Line((done?"✓  ":active?"➤  ":"")+title,15,active?"#4E282D":done?"#D6F8BC":"#FBD9A9",true));
-            path.Children.Add(new TrailPanel{Finish=active?TrailFinish.Honey:done?TrailFinish.Green:TrailFinish.Cocoa,
+            stage.Children.Add(Line((done?"✓  ":active?"➤  ":"")+label,15,active?"#4E282D":done?"#D6F8BC":"#FBD9A9",true));
+            if(active)
+            {
+                var button=new Button{Content=stage,Style=(Style)FindResource("JournalStep"),
+                    Tag="journal.step."+target.Id,ToolTip="Идти   ·   "+MarkerName(target)};
+                System.Windows.Automation.AutomationProperties.SetName(button,"Идти   ·   "+label);
+                button.Click+=(_,_)=>Approach(target.Id);
+                path.Children.Add(button);
+                continue;
+            }
+            path.Children.Add(new TrailPanel{Finish=done?TrailFinish.Green:TrailFinish.Cocoa,
                 Child=stage,Margin=new Thickness(2,0,2,0),Padding=new Thickness(3,8,3,9)});
         }
         Options.Children.Add(path);
@@ -136,7 +152,7 @@ public partial class MainWindow
 
         if(!routes)
         {
-            JournalTrail();
+            JournalTrail(target);
             if(target!=null)
             {
                 var instruction=new TrailPanel{Finish=TrailFinish.Parchment,Padding=new Thickness(18,10,18,12),

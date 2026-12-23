@@ -106,25 +106,25 @@ internal sealed partial class CaveEncounter
         if(Trip!=null)
             return Trip.Id switch
             {
-                EncounterId.Festival=>Math.Abs(target.X-Leader.GridX)>Math.Abs(target.Y-Leader.GridY)?2:1,
-                EncounterId.CopperThieves=>Math.Abs(target.X-Leader.GridX)>Math.Abs(target.Y-Leader.GridY)?2:1,
-                EncounterId.Lookout or EncounterId.Windwatch or EncounterId.RuneThieves=>Math.Abs(target.X-Leader.GridX)>Math.Abs(target.Y-Leader.GridY)?6:7,
                 EncounterId.Postern=>Resonating?5:3,
                 EncounterId.Challenge=>TrialPattern(target),
-                _=>0
+                _=>OpeningShape(State,target)
             };
-        if(State.MineDepth<2) return 0;
-        if(Resonating) return 3;
-        return Math.Abs(target.X-Leader.GridX)>Math.Abs(target.Y-Leader.GridY) ? 2:1;
+        return Resonating?3:OpeningShape(State,target);
     }
     private bool InPattern(GridPosition cell,GridPosition target,EnemyBase foe,int pattern)
     {
-        if(Shoots(foe) && !Grid.ClearSegment(foe.WorldX,foe.WorldY,cell.X,cell.Y))return false;
+        if(!Grid.IsInBounds(cell.X,cell.Y) || !Grid.Tiles[cell.X,cell.Y].IsWalkable)return false;
+        if((Shoots(foe) || Primed(foe)) && !Grid.ClearSegment(foe.WorldX,foe.WorldY,cell.X,cell.Y))return false;
         if(cell==target) return true;
-        if(pattern==0 || cell==foe.Position ||
-            !Grid.IsInBounds(cell.X,cell.Y) || !Grid.Tiles[cell.X,cell.Y].IsWalkable) return false;
+        if(pattern==0 || cell==foe.Position)return false;
+        // A thrust advances towards the marked tile. The symmetric chime
+        // stencil alone would also hit someone behind the spearman.
+        if(Primed(foe) && MobAttack.For(foe.Kind).Shape==StrikeShape.Line &&
+            (target.X-foe.GridX)*(cell.X-foe.GridX)+(target.Y-foe.GridY)*(cell.Y-foe.GridY)<=0)return false;
         int dx=Math.Abs(cell.X-target.X),dy=Math.Abs(cell.Y-target.Y);
-        if((Trial!=null || Trip!=null || Dungeon!=null) && !Grid.ClearSegment(target.X,target.Y,cell.X,cell.Y)) return false;
+        if((Trial!=null || Trip!=null || Dungeon!=null || Primed(foe)) &&
+            !Grid.ClearSegment(target.X,target.Y,cell.X,cell.Y))return false;
         return PatternOffset(dx,dy,pattern);
     }
 

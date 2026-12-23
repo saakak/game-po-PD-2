@@ -21,6 +21,7 @@ EiraChecks.Run();
 OpeningBalanceChecks.Run();
 LegendChecks.Run();
 WorldChecks.Run();
+WorldChartChecks.Run();
 BywayChecks.Run();
 DungeonChecks.Run();
 PressureChecks.Run();

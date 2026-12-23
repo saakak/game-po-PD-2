@@ -28,14 +28,26 @@ public partial class MainWindow
         dc.DrawText(text,new Point(pos.X-text.Width/2,pos.Y));
         return box;
     }
-    private DrawingContext StartFrame()
+    // Resizing an HWND can synchronously re-enter CompositionTarget.Rendering.
+    // Own the shared group until its context is closed, including callbacks
+    // from DrawingGroup.Changed. The next frame uses the latest viewport size.
+    private bool composingScene;
+    private void PaintScene(bool moving,CaveEncounter? battle=null)
     {
-        if (Field.Source==null) Field.Source=new DrawingImage(scene);
-        var dc=scene.Open();
-        var area=new Rect(Viewport.RenderSize);
-        dc.PushClip(new RectangleGeometry(area));
-        dc.DrawRectangle(Ink("#101C20"),null,area);
-        return dc;
+        if(composingScene)return;
+        composingScene=true;
+        try
+        {
+            if(Field.Source==null)Field.Source=new DrawingImage(scene);
+            using var dc=scene.Open();
+            var area=new Rect(Viewport.RenderSize);
+            dc.PushClip(new RectangleGeometry(area));
+            dc.DrawRectangle(Ink("#101C20"),null,area);
+            if(battle!=null)PaintCrypt(dc,battle);
+            else PaintProvince(dc,moving);
+            dc.Pop();
+        }
+        finally { composingScene=false; }
     }
     // Each legacy district retains its authored origin and art cache. Only
     // the part visible on this side of the crossing is composited. Walkers
@@ -74,11 +86,16 @@ public partial class MainWindow
 
     private void DrawProvince(bool moving)
     {
+        if(composingScene)return;
         ApplyZoom();
-        using var dc=StartFrame();
-        if(story.InPassage){DrawPassage(dc,moving);dc.Pop();return;}
-        if(story.Region=="Дом") { DrawResidence(dc,moving);dc.Pop();return; }
-        if(story.Overseas) { DrawLior(dc,moving);dc.Pop();return; }
+        PaintScene(moving);
+    }
+
+    private void PaintProvince(DrawingContext dc,bool moving)
+    {
+        if(story.InPassage){DrawPassage(dc,moving);return;}
+        if(story.Region=="Дом") { DrawResidence(dc,moving);return; }
+        if(story.Overseas) { DrawLior(dc,moving);return; }
         if(story.Region=="Долина")
         {
             RenderOptions.SetBitmapScalingMode(Field,BitmapScalingMode.NearestNeighbor);
@@ -99,10 +116,8 @@ public partial class MainWindow
             }
             PaintValley(dc,moving);
             DrawOutdoorLights(dc);
-            dc.Pop();
             return;
         }
         DrawChambers(dc,moving);
-        dc.Pop();
     }
 }

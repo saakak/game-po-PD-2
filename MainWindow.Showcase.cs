@@ -4,7 +4,49 @@ namespace LabyrinthOfAncients;
 
 public partial class MainWindow
 {
-    // A second starting point for the temporary session. No campaign slot is
+    // Keep the ordinary corridor, entry cost, three real opponents, chest
+    // and exit. Only the starting equipment and past progress are preset.
+    private void PreviewWatch()
+    {
+        if(!activeJourney || !showing || fight!=null || !story.Has("watch.paid"))return;
+        Sheet("Бойницы   ·   Склеп дозора",
+            "За аркой лучник и два бойца. Выбери пару вещей, чтобы начать эпизод с 6-го уровня. Он заменит только текущий показ.");
+        var owner=story;
+        foreach(var pair in GearPair.All)
+        {
+            var coat=Outfitting.Find(pair.Coat)!;
+            var charm=Outfitting.Find(pair.Charm)!;
+            var button=Illustrated(Choice(pair.Name+"   ·   "+pair.Effect,()=>{
+                if(!showing || !activeJourney || fight!=null || story!=owner)return;
+                var room=RoadDungeon.Find("crypt")!;
+                var preset=Chronicle.NewJourney(owner.Name,40,JourneyDifficulty.Medium,true);
+                preset.Region=room.Door.Region;
+                preset.X=room.Door.X;preset.Y=room.Door.Y+1;
+                preset.Training=owner.Training;
+                preset.BearId=owner.BearId;
+                preset.BearGrowth=owner.BearGrowth;
+                preset.Experience=5*80;
+                preset.Rank=1;
+                preset.Flags.UnionWith(["awake","door","watch.taken","cave","watch.paid","pass."+room.Id]);
+                if(preset.Name=="Друид")preset.Flags.Add("cub.fed");
+                preset.Add(preset.Technique);
+                preset.Add(preset.Mastery);
+                preset.Add("floor."+room.Id);
+                foreach(var p in new[]{coat,charm})
+                    preset.Bag.Add(new Gear{Blueprint=p.Id,Name=p.NameFor(preset),Slot=p.Slot,Power=p.Power,
+                        Quality=Chronicle.CraftedQuality(p),Worn=true});
+                preset.Energy=preset.MaxEnergy;
+                preset.BearHp=preset.BearMax;
+                if(!preset.EnterHall(room.Id))return;
+                Begin(preset);
+                Tell(pair.Name+"   ·   "+pair.Effect);
+            }),DesignArt(charm));
+            button.ToolTip=coat.Title+"   +   "+charm.Title;
+        }
+        Choice("Остаться в текущем показе",CloseSheet);
+    }
+
+    // The final chapter is also temporary. No campaign slot is
     // loaded or copied, and the ritual, combat and ending run through normal UI.
     private void PreviewFinalChapter()
     {

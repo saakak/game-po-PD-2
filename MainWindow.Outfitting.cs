@@ -79,6 +79,11 @@ public partial class MainWindow
         Options.Children.Add(Description(DesignArt(plan),plan.Effects(),
             (plan.Rune?"":$"{Chronicle.SmithMinutes} мин.   ·   ")+$"Успех 100%   ·   Аренда {cost} м.   ·   В кошельке {Chronicle.Money(story.Coins)}"+
             (plan.Unique?"\nУникальная вещь. Можно собрать один раз за кампанию.":""),true,44));
+        if(GearPair.For(plan.Id) is {} pair)
+        {
+            var other=pair.Partner(plan.Id);
+            Options.Children.Add(Description(DesignArt(other),pair.Name+"   ·   "+other.Title,pair.Effect,false,34));
+        }
         if(!plan.Rune)DeadlineWarning(Chronicle.SmithMinutes);
         Section("Сырьё   ·   есть / нужно");
         foreach(var (name,amount) in plan.Materials)

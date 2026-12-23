@@ -2,7 +2,7 @@ using System.IO;
 using LabyrinthOfAncients.Engine;
 using LabyrinthOfAncients.Models;
 
-internal static class GroupChecks
+internal static partial class GroupChecks
 {
     private static void Check(bool ok,string label)
     {
@@ -80,6 +80,8 @@ internal static class GroupChecks
     internal static void Run()
     {
         RangeAndAid();
+        Pairs();
+        Techniques();
         var hero=Team("Мечник");
         var room=hero.Battle!;
         room.Player=new(3,6);

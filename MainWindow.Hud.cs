@@ -239,7 +239,7 @@ public partial class MainWindow
                 "Мечник" when battle.State.OpenAfterGuard=>$"Повторный блок защитит без контрудара. Нажми на Восставшего, пока он открыт. Урон {battle.AttackDamage}.",
                 "Мечник" when battle.CounterRead=>$"Щит снизит урон до {battle.GuardLoss}. Айра ждёт контрудар. Шаг или атака вернут его.",
                 "Мечник" when battle.CounterDamage==0=>$"Щит снизит урон до {battle.GuardLoss}. Для ответа подойди вплотную.",
-            "Мечник"=>$"Блок на один ход. При попадании получишь {battle.GuardLoss} урона вместо {battle.Enemy.EffectiveDamage:0}. Ответный удар нанесёт {battle.CounterDamage}.",
+            "Мечник"=>$"Блок на один ход. При попадании получишь {battle.GuardLoss} урона вместо {battle.IncomingDamage(battle.Enemy,battle.Player)}. Ответный удар нанесёт {battle.CounterDamage}.",
                 "Крюкарь"=>$"Крюк по прямой на 2–{story.HookReach} клеток. Урон {battle.HookDamage}. Притянутый враг пропускает удар.",
                 _=>"Отзови Мороша и сделай ещё один ход для нового призыва. Полученные раны останутся."
             };

@@ -138,7 +138,18 @@ internal sealed partial class FieldChecks
             Observe(status.Text);
             Test(get("displayedStop") is Landmark p && p.Id==id && (caption==label || caption.EndsWith("  F")) &&
                 status.Text.Length>0,$"{id} • {status.Text} → {caption}");
-            Tap(routeButton);
+            if(!live && !State.Has("blade.paid"))
+            {
+                KeyPress(Key.J);w.UpdateLayout();
+                var path=Options.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>()
+                    .Single(grid=>grid.Children.OfType<Button>().Any(b=>b.Tag is string t && t.StartsWith("journal.step.")));
+                var current=path.Children.OfType<Button>().Single();
+                Test(current.Tag as string=="journal.step."+id && current.ActualHeight>=44,"only current journal stop is actionable "+id);
+                if(id=="mentor")Shot("этап-"+State.Name);
+                if(State.Name=="Крюкарь" || id=="training")Tap(current);
+                else { KeyPress(Key.Escape);Tap(routeButton); }
+            }
+            else Tap(routeButton);
             Arrive(id!="street" && id!="home");
         }
         void UseTicket(PostHouse from,PostHouse to)
@@ -217,6 +228,9 @@ internal sealed partial class FieldChecks
                 ReadyShot($"{role}-{turn+1:00}"+(f.Aiming?"-цель":""));
                 if(live)tick(40);
                 var hint=(PatrolHint)get("patrolHint");
+            var skill=(Button)w.FindName("BattleSkill");
+            Test((bool)get("patrolKey")==!hint.Cell.HasValue &&
+                (skill.Style==(Style)w.FindResource("PatrolAction"))==!hint.Cell.HasValue,"one gold target "+hint.Move);
                 Test(status.Text==hint.Text && (GridPosition?)get("patrolCell")==hint.Cell,
                     $"{role} · {turn+1} {hint.Move} · {hint.Text} · {f.Player}/{f.Enemy.Position}");
                 moves.Add(hint.Move);
@@ -234,7 +248,8 @@ internal sealed partial class FieldChecks
                     }
                     Tile(at);
                 }
-                else KeyPress(Key.Q);
+            else if(!live && hint.Move is PatrolMove.Hook or PatrolMove.Shield)Tap(skill);
+            else KeyPress(Key.Q);
                 if(hint.Move==PatrolMove.Hook)
                     Test(f.Aiming && f.State.Turn==turn,"aim does not spend the turn");
                 else Test(f.State.Turn==turn+1 && f.State.Hp>0,"ordinary input accepted");

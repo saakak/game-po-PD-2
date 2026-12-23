@@ -66,7 +66,7 @@ public partial class MainWindow
             int cost=story.Has("mine.pass") ? 0 : Chronicle.MineCost;
             Say($"Пройдено {story.MineProgress} из 3   •   Энергия {story.Energy}/{story.MaxEnergy}   •   Стоимость {cost}");
             if(story.NeedsRest) Say("Отдохни дома или в Тарве. Путь до открытого яруса сохранится.");
-            else Choice($"Пройти в штольню   ·   Зал {story.MineProgress+1} из 3   ·   {cost} энергии",()=>{
+            else BattleChoice($"Пройти в штольню   ·   Зал {story.MineProgress+1} из 3   ·   {cost} энергии",()=>{
                 if(!OpenPassage(Passage.Mine))FinishAction("Подойди к арке штольни.");
             });
         }

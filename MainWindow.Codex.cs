@@ -89,8 +89,14 @@ public partial class MainWindow
 
     private void AddEnemiesToCodex()
     {
-        void Entry(string name,string hint,string color,string cue,Func<int,BitmapSource> frame) =>
+        void Entry(string name,string hint,string color,string cue,Func<int,BitmapSource> frame,MobAttack? move=null)
+        {
+            if(move is {} art)
+            {
+                hint+="\n◆ "+art.Name+" · "+art.Tip;
+            }
             AddEncyclopediaCard("",name,hint,color,frame(0),true,cue,frame);
+        }
 
         for(int i=0;i<=3;i++)
         {
@@ -105,18 +111,18 @@ public partial class MainWindow
             };
             Entry(enemy.Name+"   ·   "+(depth==0?"Пещера звона":"Штольня, ярус "+depth),
                 hint,"#B09AEC",depth==3?"Belfry":enemy.AudioCue("attack"),
-                pose=>depth==0?RosterFrame(enemy,pose):MineFrame(depth,pose));
+                pose=>depth==0?RosterFrame(enemy,pose):MineFrame(depth,pose),depth is 1 or 2?MobAttack.For(enemy.Kind):null);
         }
         foreach(var site in RoadDungeon.All)
         foreach(var floor in site.Rooms)
         {
             var foe=floor.Opponent();
             Entry(foe.Name+"   ·   "+site.Name+" / "+floor.Name,floor.Hint,
-                foe.IsBoss?"#FC946A":"#FFD68F",foe.AudioCue("attack"),pose=>RosterFrame(foe,pose));
+                foe.IsBoss?"#FC946A":"#FFD68F",foe.AudioCue("attack"),pose=>RosterFrame(foe,pose),foe.IsBoss?null:MobAttack.For(foe.Kind));
         }
         foreach(var outing in Excursion.Events)
             Entry(outing.Foe+"   ·   "+outing.Name,outing.Advice,"#84CFBB",
-                outing.Kind+"-attack",pose=>OutingFrame(outing,pose));
+                outing.Kind+"-attack",pose=>OutingFrame(outing,pose),outing.Boss?null:MobAttack.For(outing));
         foreach(var kind in Enum.GetValues<SealRoom>().Where(room=>room!=SealRoom.None))
         {
             var seal=SealArena.For(kind);

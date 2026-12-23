@@ -54,14 +54,17 @@ public partial class MainWindow
         if(story.Region=="Дом" || !story.Values.TryGetValue("map.x."+story.Region,out int x) ||
             !story.Values.TryGetValue("map.y."+story.Region,out int y))return null;
         var grid=new SurveyGrid(story.Region);
+        if(story.Overland && Highway.At(x)!=null && y is >=4 and <=65)return new Point(x,y);
         return x>=0 && x<grid.Columns && y>=0 && y<grid.Rows ? new Point(x,y):null;
     }
 
+    private Polygon FlagShape()=>new(){Points=new PointCollection{new(0,0),new(22,4),new(0,12),new(0,23)},
+        Stroke=Ink("#582B31"),StrokeThickness=2,Fill=Ink("#FF7554"),IsHitTestVisible=false};
     private void ClearMark()
     {
         story.Values.Remove("map.x."+story.Region);
         story.Values.Remove("map.y."+story.Region);
-        OpenAtlas();
+        ShowAtlas(destination,ActivePin);
         SaveJourney();
     }
 
@@ -77,7 +80,7 @@ public partial class MainWindow
                 "Сюда нет пути. Выбери свободный участок улицы, тропы или моста.";
         story.Values["map.x."+story.Region]=(int)cell.X;
         story.Values["map.y."+story.Region]=(int)cell.Y;
-        OpenAtlas();
+        ShowAtlas(destination,ActivePin);
         SaveJourney();
         return null;
     }
@@ -86,20 +89,41 @@ public partial class MainWindow
     // its own planner and never moves the hero or consumes a rental minute.
     private sealed record AtlasPath(Point End,PointCollection Valley,PointCollection Local,int Steps,int Seconds);
 
-    private AtlasPath SurveyPath(Point target,Queue<Point> path,RoadChart? view,SurveyGrid grid)
+    private readonly SurveyRoutes atlasRoutes=new();
+
+    private AtlasPath SurveyPath(Point target,IReadOnlyCollection<Point> path,RoadChart? view,SurveyGrid grid,bool world=false)
     {
         PointCollection valley=new(),local=new();
-        if(view==null)valley.Add(grid.Project(Traveller));
+        Point OnWorld(Point p,bool along=false)
+        {
+            if(along && Highway.At(p.X) is {} road)
+            {
+                // Approaches favour either edge of the three-tile road.
+                // Keep its middle line on the small-scale overview.
+                var middle=road.Centre(WorldNavigation.Cell(p.X));
+                if(Math.Abs(p.Y-middle)<=1.5)p.Y=middle;
+            }
+            var dot=WorldChart.Project(story.Region,p);
+            return new Point(2*dot.X,2*dot.Y);
+        }
+        if(view==null)valley.Add(world?OnWorld(Traveller):grid.Project(Traveller));
         if(view is {} window)local.Add(window.Project(Traveller));
         var from=Traveller;
         double distance=0,seconds=0;
         double hiredFor=(story.Get("mount")-story.Minutes)*(double)Chronicle.WalkPerMinute-story.WalkRemainder;
         foreach(var tile in path)
         {
-            if(!story.Overland || Highway.At(tile.X)==null)valley.Add(grid.Project(tile));
-            if(view is {} chart)
+            if(world)
             {
-                local.Add(chart.Project(tile));
+                var at=OnWorld(tile,true);
+                // Hundreds of steps can land in the same pixel along a
+                // compressed road. Keep turns, and measure every real step.
+                if(Highway.At(tile.X)==null || Math.Abs(at.X-valley[^1].X)>=1.7)valley.Add(at);
+            }
+            else if(!story.Overland || Highway.At(tile.X)==null)valley.Add(grid.Project(tile));
+            if(view is {} chart)local.Add(chart.Project(tile));
+            if(view!=null || world)
+            {
                 Vector span=story.Between(from,tile);
                 distance+=span.Length;
                 // Sample at most one tile per interval so the estimate also
@@ -115,6 +139,7 @@ public partial class MainWindow
             }
             from=tile;
         }
+        if(world && OnWorld(from)!=valley[^1])valley.Add(OnWorld(from));
         local.Freeze();valley.Freeze();
         return new(target,valley,local,(int)Math.Ceiling(distance),(int)Math.Ceiling(seconds));
     }
@@ -152,7 +177,13 @@ public partial class MainWindow
 
     // Sheet clears the live queue. Keep its original target while a traveller
     // checks a fare and returns to the map, including a walk to a personal pin.
-    private void OpenAtlas()=>ShowAtlas(destination,ActivePin);
+    private void OpenAtlas()
+    {
+        if(!activeJourney || fight!=null || story.Battle!=null)return;
+        if(story.ShortTrip || story.InPassage || story.InChambers || story.Road!=null)
+            ShowAtlas(destination,ActivePin);
+        else ShowWorldChart(destination,ActivePin);
+    }
 
     private void ShowAtlas(Landmark? runningStop,Landmark? runningPin)
     {
@@ -169,6 +200,7 @@ public partial class MainWindow
             $"{road.Title}     /     {District}   ·   участок {road.Part(story.X)+1} из {RoadChart.Parts}");
         atlasOpen=true;
         SheetFrame.MaxWidth=1000;
+        if(!story.ShortTrip)Options.Children.Add(WorldTabs(false,runningStop,runningPin));
         var paper=new Canvas {Width=SurveyGrid.Width*2,Height=SurveyGrid.Height*2,ClipToBounds=true};
         void Place(UIElement ui,double x,double y)
         {
@@ -187,7 +219,6 @@ public partial class MainWindow
         var ground=new Image{Source=art,Width=paper.Width,Height=paper.Height,Stretch=Stretch.Fill};
         RenderOptions.SetBitmapScalingMode(ground,BitmapScalingMode.NearestNeighbor);
         Place(ground,0,0);
-        var planner=new WorldNavigation();
         var trace=new Polyline{Stroke=Ink("#47283D"),StrokeThickness=6,IsHitTestVisible=false,
             StrokeLineJoin=PenLineJoin.Round};
         var dots=new Polyline{Stroke=Ink("#FFF1A2"),StrokeThickness=3,StrokeDashArray=new DoubleCollection{2,1.3},
@@ -203,7 +234,7 @@ public partial class MainWindow
         AtlasPath? Plan(Point end,bool interact)
         {
             if(previews.TryGetValue((end,interact),out var cached))return cached;
-            var path=planner.TravelPath(story,Traveller,end,interact);
+            var path=atlasRoutes.Preview(story,Traveller,end,interact);
             return previews[(end,interact)]=path==null?null:SurveyPath(end,path,view,grid);
         }
         Landmark? Site(string id)
@@ -353,9 +384,9 @@ public partial class MainWindow
 
         if(flag is Point mark)
         {
-            double x=grid.X(mark.X)*2,y=grid.Y(mark.Y)*2;
-            var icon=new Polygon{Points=new PointCollection{new(0,0),new(22,4),new(0,12),new(0,23)},
-                Stroke=Ink("#582B31"),StrokeThickness=2,Fill=Ink("#FF7554"),IsHitTestVisible=false};
+            var dot=grid.Project(mark);
+            double x=dot.X,y=dot.Y;
+            var icon=FlagShape();
             Place(icon,x,y-23);
         }
         if(road!=null)

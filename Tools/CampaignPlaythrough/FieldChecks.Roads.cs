@@ -47,7 +47,10 @@ internal sealed partial class FieldChecks
             var target=f.Enemy.Position;
             // Use the advertised sidestep instead of holding a readied shield
             // outside sword range. A close sword strike also clears the read.
-            if(f.HealAmount>0 && f.State.Hp*2<f.State.MaxHealth && f.HealAmount>f.Enemy.EffectiveDamage)
+            // The post office has an escort. Use the same warnings, safe
+            // cells and target selection as the other squad encounters.
+            if(kind==EncounterId.Postern)FightTurn(f);
+            else if(f.HealAmount>0 && f.State.Hp*2<f.State.MaxHealth && f.HealAmount>f.Enemy.EffectiveDamage)
                 KeyPress(Key.T);
             else if((f.ShotRead || f.CounterRead && (f.AttackProblem!=null || f.State.Hp<=f.Enemy.EffectiveDamage)) &&
                 f.TrialDodge() is {} step) Tile(step);
@@ -129,7 +132,9 @@ internal sealed partial class FieldChecks
             Duty("passage");
             ClearExcursion(EncounterId.Lookout,"Дозорная гряда","Вступить в бой");
             TurnIn("passage");
-            if(State.Name=="Друид"){Go("Тарва · Постоялый двор");Pick("Спать до");}
+            // Wounds carry over from the lookout for every hero.
+            Go("Тарва · Постоялый двор");Pick("Спать до");
+            Test(State.JourneyHealth==State.BattleHealth && !State.DressingSpent,"recovered before trial "+role);
             ClearExcursion(EncounterId.Challenge,"Ирден · Зал испытаний","Начать испытание Айры");
             Test(State.CraftPoints==3 && !State.Has("cave") && State.Seals==0,"separate trial reward "+role);
             Exit();

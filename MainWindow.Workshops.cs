@@ -39,7 +39,12 @@ public partial class MainWindow
                 Atelier();
                 Back();
             },story.Coins>=price),price,GearIcon(item.Slot));
-            if(item.AllowsRune && item.Slot==Chronicle.WeaponSlot && story.Service==null && item.Rune<Chronicle.EnchantGrade && item.Durability>0)
+            if(!item.AllowsRune || item.Slot!=Chronicle.WeaponSlot || story.Service!=null || item.Rune>=Chronicle.EnchantGrade || item.Durability<=0)continue;
+            if(item.Worn && story.WouldLoseLastHp(item))
+            {
+                Say("Гравировка   ·   "+GearName(item)+"\n"+story.VitalGearHelp);
+                continue;
+            }
                 PriceTag(Choice($"Отдать на гравировку   ·   {GearName(item)}   +{item.Bonus} → +{item.Power+Chronicle.EnchantGrade}{worn}",()=>{
                     Sheet("Передать оружие Лиану?",item.Label+"\nМастер заменит руну. Пока заказ в ящике, оружие недоступно. Его можно забрать сразу после работы или в другой день.");
                     DeadlineWarning(30);

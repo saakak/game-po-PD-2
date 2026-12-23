@@ -238,12 +238,16 @@ public partial class MainWindow
         }
         if(m.TrapFired)ink.Spark(Arena(CaveEncounter.Trap),(t-m.TrapAt)/185,Lava,8,7);
         if(f.Group)return;
+        if(m.Replies.Length>0)PaintTechnique(dc,ink,m.Replies[0],enemy,reply,px);
         if(m.Result!=StrikeResult.None && reply is >-148 and <225)
         {
             var at=Arena(m.Impact)-new Vector(0,px*2);
             var toward=Direction(enemy,at);
-            if(CaveEncounter.Shoots(m.Focus))ink.Arrow(target,at,(reply+148)/148);
-            else if((enemy-at).Length>px*25)ink.Dart(target,at,(reply+74)/74,Lava);
+            if(m.Replies.Length==0 || m.Replies[0].Technique==null)
+            {
+                if(CaveEncounter.Shoots(m.Focus))ink.Arrow(target,at,(reply+148)/148);
+                else if((enemy-at).Length>px*25)ink.Dart(target,at,(reply+74)/74,Lava);
+            }
             if(m.Result==StrikeResult.Miss)
             {
                 ink.Rake(at,toward,(reply+40)/196,Frost);

@@ -18,6 +18,8 @@ public sealed class CaveState
     public EncounterId Trip { get; set; }
     public int StrikePattern { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Primed {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Recovering {get;set;}
     internal bool TowerDuel=>Site==RoadDungeon.Spire && Floor is >=25 and <=30;
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -65,7 +67,7 @@ public sealed class CaveState
 public sealed record StrikeEcho(GridPosition At,int Pattern);
 
 internal enum StrikeResult { None, Hit, Miss, Block }
-internal enum HitSource { Action, Spike, Companion, Response, Counter, Echo, Afterglow, Restore }
+internal enum HitSource { Action, Spike, Companion, Response, Counter, Echo, Afterglow, Restore, Siphon }
 
 internal sealed partial class CaveEncounter
 {
@@ -234,10 +236,12 @@ internal sealed partial class CaveEncounter
         CounterRead || State.OpenAfterGuard || State.GuardSpent || Distance(Player,source.Position)>1 ? 0 : 12+4*hero.TechniqueRank;
     internal int GuardLoss => BlockCost(Enemy);
     internal const int SpikeDamage=18;
-    internal int StepsPerTurn=>3+(State.Turn<hero.Get("Первый шаг") && !Won ? 1:0);
+    internal bool ScoutStride=>!Won && State.Turn<GearPair.ScoutTurns && hero.Pair==GearPair.Scout;
+    internal int StepsPerTurn=>3+(State.Turn<hero.Get("Первый шаг") && !Won ? 1:0)+(ScoutStride?1:0);
     private bool SpringArmed=>!State.Practice && hero.TrapCost>0 && hero.Has("ready."+Chronicle.Spring);
     internal int AllySpikeDamage=>SpringArmed?0:hero.TrapCost;
-    private int BraceAgainst(EnemyBase foe)=>State.BraceUsed ? 0:Math.Min(hero.GuardStrength,Math.Max(0,(int)foe.EffectiveDamage-1));
+    private int BraceAgainst(EnemyBase foe)=>State.BraceUsed || Technique(foe)?.Trait==StrikeTrait.Pierce
+        ? 0:Math.Min(hero.GuardStrength,Math.Max(0,IncomingDamage(foe,Player)-1));
     internal int Brace=>BraceAgainst(Enemy);
     internal List<GridPosition> RouteTo(GridPosition cell) =>
         Grid.FindPath(Player.X,Player.Y,cell.X,cell.Y,units,pawn);
@@ -428,7 +432,7 @@ internal sealed partial class CaveEncounter
     private List<GridPosition> PathTo(UnitBase source,UnitBase target) =>
         Grid.FindPath(source.GridX,source.GridY,target.GridX,target.GridY,units,source,true);
 
-    private void ResolveStrike(EnemyBase attacker,GridPosition target,bool guard)
+    private void ResolveStrike(EnemyBase attacker,GridPosition target,bool guard,int startHealth)
     {
         int prior=State.Hp;
         int previousBear=(int)(Bear?.CurrentHp??0);
@@ -441,7 +445,10 @@ internal sealed partial class CaveEncounter
             _ when attacker==Leader && State.MineDepth==3=>State.StrikePattern==3 ? "Belfry-phase":"Belfry",
             _=>attacker.AudioCue("attack")
         };
-        int raw=(int)attacker.EffectiveDamage;
+        var technique=Technique(attacker);
+        var intent=Intent(attacker);
+        var cells=intent.Strike is {} centre?Footprint(attacker,centre,intent.Pattern):null;
+        int raw=IncomingDamage(attacker,target,startHealth);
         if(Deployed && Bear!.Position==target)
         {
             Result=StrikeResult.Hit;
@@ -456,7 +463,7 @@ internal sealed partial class CaveEncounter
         else if(guard)
         {
             Result=StrikeResult.Block;
-            int absorbed=BlockCost(attacker);
+            int absorbed=GuardCost(raw);
             int counter=CounterAgainst(attacker);
             CounterDealt=counter;
             Damage(pawn,absorbed,HitSource.Response);
@@ -469,13 +476,24 @@ internal sealed partial class CaveEncounter
         {
             Result=StrikeResult.Hit;
             int saved=BraceAgainst(attacker);
-            State.BraceUsed=true;
+            if(technique?.Trait!=StrikeTrait.Pierce)State.BraceUsed=true;
             Damage(pawn,raw-saved,HitSource.Response);
             if(prior>State.Hp)Feedback+=$" Герой −{prior-State.Hp} здоровья.";
             if(saved>0)Feedback+=$" Защита поглотила {saved}.";
         }
         int lost=prior-State.Hp+previousBear-(int)(Bear?.CurrentHp??0);
-        Replies.Add(new(attacker,target,Result,FoeSound,ImpactCue,lost,CounterDealt));
+        int restored=0;
+        if(technique?.Trait==StrikeTrait.Siphon && Result==StrikeResult.Hit && lost>0 && attacker.IsAlive)
+        {
+            restored=Math.Min((int)(attacker.EffectiveMaxHp-attacker.CurrentHp),(lost+1)/2);
+            if(restored>0)
+            {
+                attacker.CurrentHp+=restored;
+                HitsThisTurn.Add((attacker,HitSource.Siphon,-restored,Replies.Count));
+                Feedback+=$" {attacker.Name} +{restored}.";
+            }
+        }
+        Replies.Add(new(attacker,target,Result,FoeSound,ImpactCue,lost,CounterDealt,technique,cells,restored));
     }
 
     private bool EndTurn(bool guard,bool restrained=false,bool commanded=false,bool basic=false,bool called=false)

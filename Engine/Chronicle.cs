@@ -125,7 +125,7 @@ public sealed partial class Chronicle
                 fight.OpenAfterGuard && (!fight.BellCave || state.Name!="Мечник" || fight.Turn<=0 ||
                     fight.EnemyHp<=0 || fight.Strike!=fight.Player) ||
                 fight.QuickFollow && (fight.Difficulty!=JourneyDifficulty.Hard || fight.Strike==null || fight.TowerWindups%2!=1) ||
-                !state.ValidDungeon(fight) || !CaveEncounter.ValidSignatures(state,fight) ||
+            !state.ValidDungeon(fight) || !CaveEncounter.ValidSignatures(state,fight) || !CaveEncounter.ValidTechnique(fight) ||
                 !CaveEncounter.CheckSavedGroup(fight,state.Level) || !Enum.IsDefined(fight.Seal) || !Enum.IsDefined(fight.Trip) || fight.StrikePattern is <0 or >CaveEncounter.LastPattern ||
                 !Enum.IsDefined(fight.Read) || fight.Read!=TrialRead.None && fight.Trip!=EncounterId.Challenge ||
                 fight.Trip!=EncounterId.None && (fight.MineDepth!=0 || fight.Seal!=SealRoom.None || fight.Practice ||
@@ -148,7 +148,7 @@ public sealed partial class Chronicle
     internal string Snapshot() => JsonSerializer.Serialize(this,SaveOptions);
     public void Save(string path) => WriteSnapshot(path,Snapshot());
 
-    internal static void WriteSnapshot(string path,string snapshot)
+    internal static void WriteSnapshot(string path,string snapshot,string? backup=null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string tmp=path+"."+Guid.NewGuid()+".tmp";
@@ -159,7 +159,12 @@ public sealed partial class Chronicle
             // Keep the previous save intact until the atomic rename succeeds.
             for(int attempt=0;;attempt++)
             {
-                try { File.Move(tmp,path,true);return; }
+                try
+                {
+                    if(backup==null) File.Move(tmp,path,true);
+                    else File.Replace(tmp,path,backup);
+                    return;
+                }
                 catch(IOException) when(attempt<2) { System.Threading.Thread.Sleep(5); }
                 catch(UnauthorizedAccessException) when(attempt<2) { System.Threading.Thread.Sleep(5); }
             }

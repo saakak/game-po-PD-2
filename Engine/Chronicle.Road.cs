@@ -81,7 +81,7 @@ public sealed partial class Chronicle
         RoadDestination=null;
     }
 
-    internal ExpressTrip? ExpressTo(PostHouse destination)
+    internal ExpressTrip? ExpressTo(PostHouse destination,SurveyRoutes? previews=null)
     {
         if(!Overland || Battle!=null || InPassage)return null;
         int to=Array.IndexOf(PostHouse.Stops,destination);
@@ -106,7 +106,8 @@ public sealed partial class Chronicle
 
         // Price is per leg, but only the remaining, traversable path costs
         // game time. Keep fractional footsteps for the next ordinary walk.
-        var path=new WorldNavigation().TravelPath(this,start,destination.Arrival);
+        var path=previews==null ? new WorldNavigation().TravelPath(this,start,destination.Arrival) :
+            previews.Preview(this,start,destination.Arrival);
         if(path==null || path.Count==0)return Blocked("Нет пути");
         double distance=0;
         var previous=start;

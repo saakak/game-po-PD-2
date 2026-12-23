@@ -8,6 +8,10 @@ internal sealed class WorldNavigation
     internal Province Map { get; } = new();
     private const double HalfWidth=.30, HalfDepth=.25;
     private static readonly (int X,int Y)[] Directions=[(1,0),(-1,0),(0,1),(0,-1)];
+    // Each navigator has one synchronous search at a time. Reuse its
+    // scratch space for the next local leg, without retaining its route.
+    private readonly Queue<Point> pending=new();
+    private readonly Dictionary<Point,Point> parents=new();
     internal static int Cell(double v) => (int)Math.Floor(v+.5);
 
     internal bool CanStand(Chronicle state,Point at)
@@ -21,10 +25,12 @@ internal sealed class WorldNavigation
         for(int y=Cell(at.Y-HalfDepth);y<=Cell(at.Y+HalfDepth);y++)
         {
             int x=(int)state.StreetX(column);
-            if(valley && Highway.At(x)!=null)
+            if(valley && Highway.At(x) is {} road)
             {
                 if(!state.Overland)return false;
-                char t=Map.Tile(state.Region,x,y);
+                // The profiles already contain every surveyed column. A
+                // distant preview need not load hundreds of terrain chunks.
+                char t=road.Tile(x,y);
                 if(t is 't' or '#' or '~' || t=='r' && !state.Has("rope.bridge"))return false;
                 continue;
             }
@@ -207,8 +213,9 @@ internal sealed class WorldNavigation
         if(!interact && !CanStand(state,goal)) return null;
         double a=state.GroundX(start.X),b=state.GroundX(goal.X);
         double west=Math.Min(a,b)-72,east=Math.Max(a,b)+72;
-        var pending=new Queue<Point>();
-        var parents=new Dictionary<Point,Point> { [start]=start };
+        pending.Clear();
+        parents.Clear();
+        parents[start]=start;
         pending.Enqueue(start);
         while(pending.TryDequeue(out var here))
         {

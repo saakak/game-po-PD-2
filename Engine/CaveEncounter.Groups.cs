@@ -11,6 +11,8 @@ public sealed class CaveGuard
     public int Hp {get;set;}
     public GridPosition? Strike {get;set;}
     public int Pattern {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Primed {get;set;}
     public int Arrival {get;set;}
 }
 
@@ -62,7 +64,8 @@ internal sealed partial record GuardPlan(EnemyType Kind,int Hp,int Damage,int Re
 }
 
 internal readonly record struct EnemyReply(EnemyBase Source,GridPosition At,StrikeResult Result,
-    string? Cue,string ImpactCue,int Lost,int Counter);
+    string? Cue,string ImpactCue,int Lost,int Counter,MobAttack? Technique=null,
+    GridPosition[]? Cells=null,int Restored=0);
 
 internal sealed partial class CaveEncounter
 {
@@ -140,7 +143,10 @@ internal sealed partial class CaveEncounter
             var g=saved[i];
             if(g==null || g.Arrival!=0 && (g.Arrival!=plans[i].Arrival || g.Hp!=0 || g.Strike!=null) ||
                g.Kind!=plans[i].Kind || g.Hp<0 || g.Hp>plans[i].Hp ||
-               g.Pattern!=(g.Strike.HasValue?plans[i].Pattern:0) || g.Hp==0 && g.Strike.HasValue)return false;
+               g.Hp==0 && (g.Strike.HasValue || g.Primed) || g.Primed && state.Turn==0)return false;
+            int basic=plans[i].Pattern;
+            int required=g.Strike is not {} centre?0:g.Primed?MobAttack.For(g.Kind).Pattern(g.At,centre,basic):basic;
+            if(g.Pattern!=required)return false;
         }
         return true;
     }
@@ -233,6 +239,11 @@ internal sealed partial class CaveEncounter
         var (strike,pattern)=Intent(foe);
         return strike is {} aim && (InPattern(cell,aim,foe,pattern) || foe==Leader && EchoAt(cell));
     }
+    // One impact per telegraph. The bear is exposed when the hero
+    // leaves a shared area, even if the attack was aimed at the hero.
+    internal GridPosition? VictimOf(EnemyBase foe)=>Affects(foe,Player)?Player:
+        Deployed && Affects(foe,Bear!.Position)?Bear.Position:null;
+
     internal int MarkCount(GridPosition cell,EnemyBase? except=null)
     {
         int count=0;
@@ -242,9 +253,9 @@ internal sealed partial class CaveEncounter
 
     private bool InReach(EnemyBase foe,GridPosition cell)=>foe.IsAlive && Distance(cell,foe.Position)<=foe.EffectiveAttackRange &&
         (!InMine && Trial==null && Trip==null && Dungeon==null || Grid.ClearSegment(foe.WorldX,foe.WorldY,cell.X,cell.Y));
-    internal int BlockCost(EnemyBase foe)
+    internal int BlockCost(EnemyBase foe)=>GuardCost(IncomingDamage(foe,Player));
+    private int GuardCost(int raw)
     {
-        int raw=(int)foe.EffectiveDamage;
         int taken=State.GuardSpent?(raw*2+2)/3:GuardDamage(raw);
         return Math.Max(1,taken-(hero.TechniqueRank>=3?1:0));
     }
@@ -255,6 +266,7 @@ internal sealed partial class CaveEncounter
         int lost=0,pet=0,dealt=0,healed=0;
         foreach(var hit in HitsThisTurn)
         {
+            if(hit.Source==HitSource.Siphon)continue;
             if(hit.Source==HitSource.Restore)healed-=hit.Lost;
             else if(hit.Unit==pawn)lost+=hit.Lost;
             else if(hit.Unit==Bear)pet+=hit.Lost;
@@ -356,6 +368,9 @@ internal sealed partial class CaveEncounter
         // On interruption the current attack cannot create a fresh echo.
         var echo=State.Strike==null ? State.Echo : null;
         State.Recovering=false;
+        // All enemies committed to this beat see the same health. A first
+        // arrow must not silently upgrade a later finisher beyond the preview.
+        int startHealth=State.Hp,bearHealth=(int)(Bear?.CurrentHp??0);
         // Each unit uses its own previous warning and the current occupancy.
         // No move or new windup can hit on the same turn.
         foreach(var foe in foes)
@@ -365,11 +380,10 @@ internal sealed partial class CaveEncounter
             var (mark,pattern)=Intent(foe);
             if(mark is not {} target){ApproachParty(foe);continue;}
             // The ring and the current shape form one attack, even in an overlap.
-            var victim=Affects(foe,Player)?Player:
-                Deployed && Affects(foe,Bear!.Position)?Bear.Position:target;
+            var victim=VictimOf(foe)??target;
             if(foe==Leader && State.TowerDuel && State.Difficulty!=JourneyDifficulty.Easy &&
                 pattern>0)echo=new(target,pattern);
-            ResolveStrike(foe,victim,guard);
+            ResolveStrike(foe,victim,guard,victim==Player?startHealth:bearHealth);
             if(Result==StrikeResult.Miss)
             {
                 CatchChime(pattern);
@@ -392,7 +406,12 @@ internal sealed partial class CaveEncounter
             GridPosition? target=null;
             // A bow has to be drawn again. A close target also gives the archer a
             // chance to step back. No fresh warning on the release turn.
-            bool disengage=Shoots(foe) && Replies.Any(r=>r.Source==foe);
+            int reply=Replies.FindIndex(r=>r.Source==foe);
+            // A hook or Hush breaks the committed attack. An archer
+            // drawing a new arrow still retains its unannounced special.
+            bool primed=foe.IsAlive && CanAlternate(foe) &&
+                (reply>=0?Replies[reply].Technique==null:Primed(foe) && !Intent(foe).Strike.HasValue);
+            bool disengage=reply>=0 && (Shoots(foe) || Replies[reply].Technique?.Trait==StrikeTrait.Heavy);
             if(State.Hp>0 && foe.IsAlive && !disengage && !(i==0 && State.Recovering))
             {
                 if(Deployed && InReach(foe,Bear!.Position))target=Bear.Position;
@@ -404,6 +423,7 @@ internal sealed partial class CaveEncounter
                 State.Enemy=foe.Position;
                 State.EnemyHp=hp;
                 State.Strike=target;
+                State.Primed=primed;
                 State.QuickFollow=false;
             }
             else
@@ -412,6 +432,7 @@ internal sealed partial class CaveEncounter
                 slot.At=foe.Position;
                 slot.Hp=hp;
                 slot.Strike=target;
+                slot.Primed=primed;
                 slot.Pattern=target.HasValue?escorts[i-1].Pattern:0;
             }
         }
@@ -419,5 +440,6 @@ internal sealed partial class CaveEncounter
         // their new warnings. Otherwise an apparent escape can be a trap.
         State.StrikePattern=NextPattern();
         PublishEcho(echo);
+        PrepareTechniques();
     }
 }

@@ -61,7 +61,7 @@ public partial class MainWindow
             cost=story.Has("mine.pass")?0:Chronicle.MineCost;
             Say(hall.Next==3?"Впереди Звонарь без имени.":"По рельсам к следам дозора.");
         }
-        if(CanProceed)Illustrated(Choice("Войти в зал   →   "+(cost>0?cost+" энергии":"бесплатно"),()=>Approach("hall.in")),HudArt.Steps);
+        if(CanProceed)BattleChoice("Войти в зал   →   "+(cost>0?cost+" энергии":"бесплатно"),()=>Approach("hall.in"),HudArt.Steps);
         else Say("Нужен отдых. Уже пройденные залы сохранятся.");
         if(hall.Shop(story))Illustrated(Choice("Лавка Сайры   ·   Еда, ремонт, выкуп",()=>Approach("hall.shop")),HudArt.Coins);
         if(hall.Dungeon is {} path && Treasury.NextLegend(story,path,hall.Next-1)?.Floor==hall.Next)

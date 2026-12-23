@@ -150,6 +150,11 @@ internal sealed class Highway(int number, int cut, int first, string name, strin
         return (c.Lane,c.Branch);
     }
     internal int Centre(int x)=>Profile[Math.Clamp(x-First,0,Length-1)].Main;
+    internal (int North,int South) Banks(int x)
+    {
+        var section=Profile[Math.Clamp(x-First,0,Length-1)];
+        return (section.North,section.South);
+    }
     internal int Fork(int x)=>Profile[Math.Clamp(x-First,0,Length-1)].Fork;
     // Three old tiles lie to the west of each seam. Complete the original
     // five-board or six-stone crossing at both ends of the new stretch.

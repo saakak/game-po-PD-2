@@ -11,7 +11,7 @@ public partial class MainWindow
     private CaveEncounter? previewBattle;
     private bool previousPhaseTwo;
     private int phaseChangeTurn=-1;
-    private (int Turn,GridPosition At,GridPosition Hover,bool Aim,bool Mastery,bool Chime,ChimeVoice Voice,bool Looted,bool Walking) previewState;
+    private (int Turn,GridPosition At,GridPosition Hover,bool Aim,bool Mastery,bool Chime,ChimeVoice Voice,bool Looted,bool Walking,bool Releasing) previewState;
     private Dictionary<GridPosition,int> reachable=new();
     private List<GridPosition> walkPreview=new();
     private GridPosition? signatureStep;
@@ -28,7 +28,11 @@ public partial class MainWindow
         }
         var cell=Aim(cursor);
         bool changed=f.Inspect(cell);
-        var next=(f.State.Turn,f.Player,cell,f.Aiming,f.SpecialAim,f.ChimeAim,story.Voice,f.State.ChestTaken,walkingToAction);
+        // The engine has already planned the next turn. Keep the name of
+        // the released attack visible until the response is over.
+        EnemyReply? released=turnMotion is {TechniqueReply:>=0} m && m.Owner==f && m.Age<m.ReadyAt
+            ? m.Replies[m.TechniqueReply]:null;
+        var next=(f.State.Turn,f.Player,cell,f.Aiming,f.SpecialAim,f.ChimeAim,story.Voice,f.State.ChestTaken,walkingToAction,released.HasValue);
         if(!changed && ReferenceEquals(previewBattle,f) && previewState==next) return;
         bool newTurn=!ReferenceEquals(previewBattle,f) || previewState.Turn!=f.State.Turn || previewState.At!=f.Player;
         if(!ReferenceEquals(previewBattle,f))patrolErrorUntil=0;
@@ -90,26 +94,38 @@ public partial class MainWindow
         FoeRole.Background=transition ? Ink("#FFDB78") : null;
         FoeBar.Foreground=Ink(phaseTwo ? "#80489B" : "#9C3849");
         FoeName.Text=f.Enemy.Name;
-        FoeFace.Source=OpponentFrame(f,f.Enemy,0);
+        var technique=released is {} pending ? (pending.Source==f.Enemy?pending.Technique:null):f.Technique(f.Enemy);
+        if(technique is {} moveName)FoeRole.Text="◆ "+moveName.Name;
+        FoeFace.Source=OpponentFrame(f,f.Enemy,technique.HasValue?3:0);
         FoeBar.Maximum=Math.Max(1,f.Enemy.EffectiveMaxHp);
         FoeBar.Value=f.FocusLife;
         FoeLife.Text=$"{f.FocusLife} / {FoeBar.Maximum:0}";
-        FoeThreat.Text=$"Урон {f.Enemy.EffectiveDamage:0}  ·  Дальность {f.Enemy.EffectiveAttackRange}";
-        if(f.Brace>0) FoeThreat.Text+=$"\nПервый удар по тебе −{f.Brace} урона";
+        if(released is {Technique:{} active} firing)
+        {
+            FoeThreat.Text=firing.Source==f.Enemy?active.Tip:"Атакует "+firing.Source.Name;
+            FoeThreat.Foreground=Ink("#FFB98D");
+            Card(HudArt.Steps,"◆ "+active.Name,firing.Source.Name,true);
+            return;
+        }
+        var locked=f.VictimOf(f.Enemy);
+        int raw=f.IncomingDamage(f.Enemy,locked??f.Player);
+        FoeThreat.Text=$"Урон {raw}  ·  Дальность {f.Enemy.EffectiveAttackRange}";
+        if(f.Brace>0) FoeThreat.Text+=story.Pair==GearPair.Watch?$"\nДозор   ·   по тебе −{f.Brace}":$"\nПервый удар по тебе −{f.Brace} урона";
+        if(f.ScoutStride) FoeThreat.Text+="\nСледопыт   ·   твой шаг +1";
         if(f.Group)
         {
             int danger=f.MarkCount(f.Player);
-            if(f.WindupName is {} pattern)
-                FoeThreat.Text+=$"\n{pattern} → {(f.Affects(f.Enemy,f.Player)?"герой":"Морош")}";
-            if(danger>0)FoeThreat.Text+=$"\nУдаров по тебе — {danger}";
-            if(f.Deployed && f.MarkCount(f.Bear!.Position)>0)
+            if(f.WindupName is {} pattern && locked!=null)
+                FoeThreat.Text+=$"\n{pattern} → {(locked==f.Player?"герой":"Морош")}";
+            if(danger>1 || danger>0 && locked!=f.Player)FoeThreat.Text+=$"\nУдаров по тебе — {danger}";
+            if(f.Deployed && locked!=f.Bear!.Position && f.Foes.Any(e=>f.VictimOf(e)==f.Bear.Position))
                 FoeThreat.Text+=$"\nПод ударом Морош";
             FoeThreat.Foreground=Ink(windup?"#FFB98D":"#FFECC1");
         }
         else if(windup)
         {
             string target=f.Marked(f.Player) ? "герой" : "Морош";
-            FoeThreat.Text+=$"\n{(state.BellCave?"Замах":f.WindupName)} → {target}";
+            FoeThreat.Text+=$"\n{(state.BellCave && technique==null?"Замах":f.WindupName)} → {target}";
             if(f.EchoActive)FoeThreat.Text+="\n◇ Эхо прошлого удара";
             if(f.TrialEcho>0)
                 FoeThreat.Text+=$"\n{(f.Deployed ? "Оба вне удара" : "Уйди с красного")} — Айра −{f.TrialEcho} HP";
@@ -191,9 +207,16 @@ public partial class MainWindow
             bool spike=state.TrapArmed && walkPreview.Contains(CaveEncounter.Trap);
             int strikes=f.MarkCount(cell);
             bool unsafeCell=strikes>0;
+            string risk=strikes>1?$"Ударов по клетке — {strikes}.":
+                unsafeCell?"Удар попадёт по этой клетке.":windup?"Вне отмеченного удара.":f.Threat(cell)?"Враг сможет замахнуться.":"Вне досягаемости врага.";
+            if(unsafeCell && f.SpecialAttacker is {} attacker && f.Affects(attacker,cell))
+            {
+                int incoming=f.Foes.Where(e=>f.Affects(e,cell)).Sum(e=>f.IncomingDamage(e,cell));
+                risk=$"Урон до защиты — {incoming}.";
+            }
             Card(HudArt.Steps,$"ЛКМ  ·  Шагов {walkPreview.Count}/{f.StepsPerTurn}",
                 (!spike?"":f.AllySpikeDamage==0?"Шипы безвредны. ":$"На пути шипы −{f.AllySpikeDamage}. ")+
-                (strikes>1?$"По этой клетке ударят {strikes} раза.":unsafeCell?"Удар попадёт по этой клетке.":windup?"Вне отмеченного удара.":f.Threat(cell)?"Враг сможет замахнуться.":"Вне досягаемости врага.")+Attackers(),
+                risk+Attackers(),
                 spike && f.AllySpikeDamage>0 || unsafeCell);
         }
         else if(f.Group && f.Marked(cell))
@@ -211,6 +234,15 @@ public partial class MainWindow
                 string safety=story.Name=="Мечник"?$"Щит Q снизит урон до {f.TotalGuardLoss}.":
                     f.Marked(f.Player)?"Выйди из обеих зон.":"Отзови Мороша на Q.";
                 Card(HudArt.Steps,"Замах и эхо","Красные клетки и ромбы опасны. "+safety,true);
+            }
+            else if(f.SpecialAttacker is {} source && f.Technique(source) is {} attack)
+            {
+                bool cub=f.Deployed && f.Affects(source,f.Bear!.Position);
+                string response=cub && f.Affects(source,f.Player)?"Уйдёшь — удар примет Морош." :
+                    cub?f.Marked(f.Player)?"Q спасёт Мороша. Тебе тоже грозит удар.":"Q · отозвать Мороша." :
+                    story.Name=="Мечник"?$"Q · щит, урон {f.TotalGuardLoss}." :
+                    story.Name=="Крюкарь" && f.Enemy==source && f.Landing!=null?"Q · сорви замах.":"Уйди с красного.";
+                Card(HudArt.Steps,"◆ "+attack.Name,attack.Tip+" "+response,true);
             }
             else if(f.Group && story.Name=="Мечник" && f.Marked(f.Player))
                 Card(HudArt.Shield,"Замах!   ·   Q",$"Получишь {f.TotalGuardLoss}. "+(state.GuardSpent?"Щит устал. Смени действие.":"Ответ только вблизи."),true);

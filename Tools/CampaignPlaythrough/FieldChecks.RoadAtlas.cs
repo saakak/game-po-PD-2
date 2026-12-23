@@ -35,6 +35,7 @@ internal sealed partial class FieldChecks
             call("PlaceTraveller",at);
             tick(2);
             KeyPress(Key.M);
+            AtlasDetails();
             Test(AtlasShown && Feet()==at,"inspect without moving "+at);
         }
         void Start(Button button,string expected)
@@ -295,6 +296,11 @@ internal sealed partial class FieldChecks
             var link=To(post);
             var scroll=(ScrollViewer)w.FindName("SheetScroll");
             var area=link.TransformToAncestor(scroll).TransformBounds(new Rect(link.RenderSize));
+            if(!new Rect(scroll.RenderSize).Contains(area))
+            {
+                Console.WriteLine($"Coach link outside sheet: {area} in {scroll.RenderSize}, viewport {scroll.ViewportHeight}");
+                Shot("express-clipped");
+            }
             Test(link.IsVisible && link.IsEnabled && area.Height>=32 && new Rect(scroll.RenderSize).Contains(area) &&
                 link.Content.ToString().Contains(post.Town) && link.Content.ToString().Contains("18 м.") &&
                 link.Content.ToString().Contains('+'),"visible express destination, fare and game time · "+post.Town);
@@ -352,6 +358,7 @@ internal sealed partial class FieldChecks
         Test(Links().Length==1 && State.ExpressTo(irden)==null && !State.TakeCoach(velis,tarva),
             "first journey, no shortcut over Tarva or undiscovered coach");
         var pin=new Point(51,24);
+        AtlasDetails();
         call("PinGround",new SurveyGrid(State.Region).Project(pin));w.UpdateLayout();
         var before=State.Snapshot();
         var cancelled=Preview(tarva);

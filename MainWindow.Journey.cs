@@ -47,7 +47,10 @@ public partial class MainWindow
     private bool showing, activeJourney;
     private string savePath = "";
     private string? lastSnapshot;
-    private bool pendingSave;
+    private bool pendingSave,saveConflict;
+    private string SaveNotice=>saveConflict
+        ? "Слот изменился. Esc → Сохранить и выйти, чтобы сохранить обе версии."
+        : "Файл сохранения занят. Повторяем запись…";
     private long previousTick, savedAt, noticeUntil;
     private string notice = "";
     private Point camera;
@@ -183,6 +186,7 @@ public partial class MainWindow
     }
     private void ChooseHero(bool resume, bool demo)
     {
+        if(!resume && !demo)PreparePaper(default);
         showing = demo;
         ShowJourney();
         if (demo) Sheet("Показ на защите    ·    5–10 минут",
@@ -303,6 +307,7 @@ public partial class MainWindow
         turnMotion=null;
         story=state;
         story.ShortTrip=showing;
+        if(!showing)PreparePaper(ChartTerrain.Of(story));
         ResetPromotion();
         HideDirections();
         suggestedStop=null;
@@ -314,7 +319,7 @@ public partial class MainWindow
         walkCycle=0;
         savedAt=Environment.TickCount64;
         lastSnapshot=null;
-        pendingSave=false;
+        pendingSave=saveConflict=false;
         activeJourney=true;
         noticeUntil=0;
         // Prepare the street outside while the player is still at home.
@@ -330,17 +335,35 @@ public partial class MainWindow
             if(fight.Won)gameAudio.Calm();
         }
     }
-    private bool SaveJourney()
+    private bool SaveJourney()=>PersistJourney(false);
+
+    // A cached snapshot only describes what this window last wrote. A second
+    // copy of the game or a sync client can replace the slot between turns.
+    private bool PersistJourney(bool exiting,bool keepBoth=false)
     {
         if(!activeJourney || showing) return true;
         savedAt=Environment.TickCount64;
         try
         {
             var snapshot=story.Snapshot();
-            if(lastSnapshot!=snapshot || !File.Exists(savePath))
-                Chronicle.WriteSnapshot(savePath,snapshot);
+            bool exists=File.Exists(savePath);
+            if(exists && !exiting && !pendingSave && lastSnapshot==snapshot)return true;
+            string? disk=exists && lastSnapshot!=null ? File.ReadAllText(savePath) : null;
+            bool conflict=disk!=null && disk!=lastSnapshot && disk!=snapshot;
+            if(conflict && !keepBoth)
+            {
+                pendingSave=saveConflict=true;
+                return false;
+            }
+            if(disk!=snapshot)
+                Chronicle.WriteSnapshot(savePath,snapshot,conflict ? savePath+"."+Guid.NewGuid()+".bak" : null);
             lastSnapshot=snapshot;
-            pendingSave=false;
+            if(exiting && disk!=snapshot && File.ReadAllText(savePath)!=snapshot)
+            {
+                pendingSave=saveConflict=true;
+                return false;
+            }
+            pendingSave=saveConflict=false;
             return true;
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
@@ -351,17 +374,30 @@ public partial class MainWindow
         }
     }
 
-    private void SaveWarning()
+    private void SaveWarning(bool copyFailed=false)
     {
-        Sheet("Не удалось сохранить","Проверь, что папка SaveData доступна для записи. Игра остаётся открытой, чтобы можно было повторить попытку.");
-        Choice("Повторить сохранение и выйти в меню",ExitJourney);
+        if(saveConflict)
+        {
+            Sheet(copyFailed?"Не удалось сделать копию":"Сохранение изменилось",
+                "В слоте другой прогресс. Сохраним его в папке SaveData как файл .bak. В игру ты вернёшься с текущего места.");
+            Choice("Сохранить с копией и выйти",()=>
+            {
+                if(PersistJourney(true,true))FinishExit();
+                else SaveWarning(true);
+            });
+        }
+        else
+        {
+            Sheet("Не удалось сохранить","Проверь, что папка SaveData доступна для записи. Игра остаётся открытой, чтобы можно было повторить попытку.");
+            Choice("Повторить сохранение и выйти в меню",ExitJourney);
+        }
         Choice("Вернуться в игру",CloseSheet);
         Choice("Выйти без сохранения последних изменений",FinishExit);
     }
 
     private void ExitJourney()
     {
-        if(!SaveJourney()) { SaveWarning();return; }
+        if(!PersistJourney(true)) { SaveWarning();return; }
         FinishExit();
     }
 
@@ -380,8 +416,11 @@ public partial class MainWindow
         {
             Sheet("Показ на защите", "Временная история. Сохранения кампании останутся без изменений.");
             if(fight==null && story.Has("watch.paid"))
+            {
+                Choice("Эпизод   ·   Склеп дозора   ·   бой с отрядом",PreviewWatch);
                 Choice("Эпизод   ·   Три печати   ·   к святилищу Древнего",PreviewFinalChapter);
-            else if(!story.Has("watch.paid")) Say("Сдай жетон Вельту, чтобы открыть быстрый переход к финалу.");
+            }
+            else if(!story.Has("watch.paid")) Say("Сдай жетон Вельту, чтобы открыть эпизоды склепа и финала.");
             Choice("Перезапустить показ",()=>{
                 ResetFightHud();
                 Begin(new Chronicle { Name=story.Name });
@@ -823,7 +862,16 @@ public partial class MainWindow
         });
     private void FieldMove(object sender,MouseEventArgs e) { cursor=e.GetPosition(Field); }
     private Point cursor;
+    private bool advancingJourney;
     private void JourneyTick()
+    {
+        if(advancingJourney || composingScene)return;
+        advancingJourney=true;
+        try { AdvanceJourney(); }
+        finally { advancingJourney=false; }
+    }
+
+    private void AdvanceJourney()
     {
         if(activeJourney)UpdatePromotion();
         long stamp=System.Diagnostics.Stopwatch.GetTimestamp();
@@ -876,7 +924,7 @@ public partial class MainWindow
         StatusLine.Text=currentGoal;
         if(pendingSave || now<noticeUntil)
         {
-            TrailMessage.Text=pendingSave ? "Файл сохранения занят. Повторяем запись…" : notice;
+            TrailMessage.Text=pendingSave ? SaveNotice : notice;
             TrailNotice.VerticalAlignment=Waymark.IsVisible && Canvas.GetTop(Waymark)<112
                 ? VerticalAlignment.Bottom : VerticalAlignment.Top;
             TrailNotice.Visibility=Visibility.Visible;

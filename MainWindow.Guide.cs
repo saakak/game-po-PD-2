@@ -10,6 +10,7 @@ public partial class MainWindow
 {
     private bool helpOpen;
     private string? shownTip;
+    private PatrolMove? shownMove;
 
     private string SteeringHelp=>settings.Walking switch
     {
@@ -65,7 +66,10 @@ public partial class MainWindow
         "help.board"=>(HudArt.Order,"Журнал   ·   J","На доске выбери «Принять»."),
         "help.road"=>(HudArt.Map,"Карта   ·   M","Иди по золотым точкам."),
         "help.group"=>(HudArt.Sword,"Группа врагов","Наведи на врага или красную клетку."),
-        "help.patrol"=>(HudArt.Steps,"Метки в бою","Рамка — совет\nТочки — шаги"),
+        "help.patrol" when patrolKey=>(BattleSkill.Tag as ImageSource??HudArt.Sword,"Приём героя","Нажми Q или золотую кнопку внизу."),
+        "help.patrol" when shownMove==PatrolMove.AimHook=>(HudArt.Hook,"Крюк готов","ЛКМ по врагу. Q отменит прицел."),
+        "help.patrol" when shownMove==PatrolMove.Attack=>(HudArt.Sword,"Твой удар","Нажми на врага в золотой рамке."),
+        "help.patrol"=>(HudArt.Steps,"Твой шаг","Точки — куда можно идти. Золото — совет."),
         "help.battle"=>(HudArt.Sword,"Клетки поля","Точка — ход\nКрасное — угроза"),
         "help.guild"=>(HudArt.Order,"Жетон у тебя","Выбери «Сдать жетон» в гильдии."),
         "help.sell"=>(HudArt.Coins,"Продать трофеи","В сумке I нажми «Продать». Герой сам дойдёт до лавки."),
@@ -81,10 +85,12 @@ public partial class MainWindow
     {
         ShowBellInvite();
         var key=TipKey();
-        if(shownTip!=key)
+        var move=key=="help.patrol"?patrolHint?.Move:null;
+        if(shownTip!=key || shownMove!=move)
         {
-            if(shownTip!=null && !showing)story.Flags.Add(shownTip);
+            if(shownTip!=null && shownTip!=key && !showing)story.Flags.Add(shownTip);
             shownTip=key;
+            shownMove=move;
             if(key!=null && !story.Has(key))
                 (TipIcon.Source,TipTitle.Text,TipBody.Text)=Tip(key);
         }
@@ -139,7 +145,7 @@ public partial class MainWindow
             case 1:
                 Row("Шаг, удар или приём","Точка — шаг, враг — удар. Красное — куда ударят в следующий ход. Шипы ранят всех.");
                 Row("Q   ·   "+story.Technique,TechniqueHelp+" Q изучи у Эйры. С ур. 6 открой E в меню K.");
-                Row("T   ·   Перевязка","До 40% здоровья за ход. Можно лечиться и в пути. Раны сохраняются между залами. Победа или сон вернут бинт.");
+                Row("T   ·   Перевязка",(story.Pair==GearPair.Dew?"С «Живой росой» до 50% в бою и 40% в пути. ":"До 40% здоровья за ход. Можно лечиться и в пути. ")+"Раны сохраняются между залами. Победа или сон вернут бинт.");
                 Row("R   ·   Перезвон","Увернись от удара. Нажми R и верни узор по подсвеченным клеткам. Один раз за бой. Повторное R отменит прицел.");
                 Row("Напевы трактов","Ищи звонницы на карте M. Выученные напевы меняются в прицеле клавишей Tab.");
                 Row("После боя","Кликни по сундуку или выходу, затем нажми F. Силы вернёт сон дома или на постоялом дворе.");

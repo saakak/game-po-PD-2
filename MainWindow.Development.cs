@@ -101,7 +101,7 @@ public partial class MainWindow
                 _=>$"Урон крюка   {Next(16+4*rank,4,full)}. С III ступени выстрел достаёт на 5 клеток."
             };
             Branch(story.HeroDiscipline,skill,story.Name switch {"Мечник"=>HudArt.Shield,"Друид"=>HudArt.Paw,_=>HudArt.Hook});
-            Branch("Стойкость","Здоровье в начале боя   "+Next(story.BattleHealth,5,story.Get("Стойкость")>=Chronicle.MaxRank("Стойкость")),HudArt.Heart);
+            Branch("Стойкость","Максимум здоровья   "+Next(story.BattleHealth,5,story.Get("Стойкость")>=Chronicle.MaxRank("Стойкость")),HudArt.Heart);
             bool trained=story.Get("Выносливость")>=Chronicle.MaxRank("Выносливость");
             Branch("Выносливость","Максимум энергии   "+Next(story.MaxEnergy,10,trained)+(trained?"":". Сразу получишь 10 энергии."),HudArt.Energy);
         }

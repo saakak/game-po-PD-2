@@ -185,6 +185,18 @@ public partial class MainWindow
     private void PageStart_Click(object sender,RoutedEventArgs e)=>ShowPage(0);
     private void PageNext_Click(object sender,RoutedEventArgs e)=>ShowPage(currentPage+1);
     private void PagePrevious_Click(object sender,RoutedEventArgs e)=>ShowPage(currentPage-1);
+    private void RemoveReply(Button button)
+    {
+        Options.Children.Remove(button);
+        if(!replies.Remove(button))return;
+        for(int i=0;i<replies.Count;i++)
+        {
+            string key=(i+1).ToString();
+            replies[i].CommandParameter=key;
+            AutomationProperties.SetAcceleratorKey(replies[i],key);
+        }
+    }
+
     private bool AnswerKey(Key key)
     {
         if(Speech.Visibility!=Visibility.Visible)return false;

@@ -9,7 +9,7 @@ internal sealed record Excursion(EncounterId Id,string Name,string Foe,EnemyType
 {
     internal static readonly Excursion[] Events=[
         new(EncounterId.Hound,"Южный привал","Гончая оврага",EnemyType.ShadowHound,
-            "После прыжка гончая бьёт одну клетку. Возьми лёгкую броню. Для обхода держись центрального моста.",4,12,98,12,1,1,false,20,55,"Волчий клык"),
+            "После укуса гончая бьёт по линии. Уйди вбок. Обход — через центральный мост.",4,12,98,12,1,1,false,20,55,"Волчий клык"),
         new(EncounterId.Lookout,"Дозорная гряда","Стрелок без тени",EnemyType.ChthonicArcher,
             "Стрела летит поперёк тропы. Камни спасают от выстрела. Возьми оружие дозора. Свободный обход по главному тракту.",7,18,139,14,4,2,true,27,70,"Янтарь"),
         new(EncounterId.Festival,"Круг Велиса","Капитан Ланн",EnemyType.BoneHoplite,

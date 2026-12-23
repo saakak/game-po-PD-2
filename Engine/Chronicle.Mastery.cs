@@ -6,7 +6,7 @@ public sealed partial class Chronicle
     internal int MasterRank=>Get(Mastery);
     internal int MasterWait=>Math.Max(1,(MasterRank>=5?1:MasterRank>=3?2:3)-(Wears("glow")?1:0));
     internal int TrapCost=>Math.Max(0,CaveEncounter.SpikeDamage-3*Math.Clamp(Get("Чутьё"),0,MaxRank("Чутьё"))-(Wears("fleece")?3:0));
-    internal int GuardStrength=>2*Get("Закалка")+(Wears("plate")?3:0);
+    internal int GuardStrength=>2*Get("Закалка")+(Wears("plate")?3:Pair==GearPair.Watch?GearPair.Guard:0);
     internal int BearStrike=>12+BearGrowth*2+TechniqueRank*2;
     internal int MasterDamage=>(Name=="Друид" ? BearStrike+8:BasicDamage)+4*MasterRank+(Wears("twin")?8:0);
     internal int ChargeLength=>MasterRank>=3?4:3;

@@ -75,12 +75,20 @@ public partial class MainWindow
         level.Children.Add(Line($"Ур. {story.Level}     Ранг {story.Badge}",15));
         level.Children.Add(Line(story.Trade=="Нет"?"Без ремесла":story.Trade,14,"#7DDBC9"));
         summary.Children.Add(level);card.Children.Add(summary);
-        int hp=fight?.State.Hp??story.BattleHealth,maximum=fight?.State.MaxHealth??story.BattleHealth;
+        int hp=fight?.State.Hp??story.JourneyHealth,maximum=fight?.State.MaxHealth??story.BattleHealth;
         card.Children.Add(ValueMeter(hp,maximum,$"Здоровье  {hp}/{maximum}","#AA364D"));
         card.Children.Add(ValueMeter(story.Energy,story.MaxEnergy,$"Энергия  {story.Energy}/{story.MaxEnergy}","#126C67"));
         bool maxed=story.Level>=story.Cap;
         card.Children.Add(ValueMeter(maxed?80:story.Experience%80,80,maxed?"Предел уровня":$"Опыт  {story.Experience%80}/80","#8C6431"));
         card.Children.Add(EquipmentRow(entries));
+        if(story.Pair is {} pair)
+        {
+            var label=Line("◆  "+pair.Name,14,"#7CF1C6",true);
+            label.HorizontalAlignment=HorizontalAlignment.Center;
+            label.ToolTip=pair.Effect;
+            label.Tag="pair.worn";
+            card.Children.Add(label);
+        }
         void Row(ImageSource icon,string text,string tint="#E7EAF7")
         {
             var row=new DockPanel{Margin=new Thickness(2,4,0,0)};
@@ -189,7 +197,8 @@ public partial class MainWindow
             var item=entry.Piece;
             string tint=ShadeOf(entry.Grade);
             side.BorderBrush=Ink(tint);
-            var icon=BadgeImage(entry.Icon,item==null?108:88,entry.Icon.Width<120);icon.Margin=new Thickness(0,0,0,6);
+            int iconSize=item==null?108:GearPair.For(item.Blueprint)==null?88:64;
+            var icon=BadgeImage(entry.Icon,iconSize,entry.Icon.Width<120);icon.Margin=new Thickness(0,0,0,6);
             details.Children.Add(icon);
             var title=Line(entry.Name,18,"#FFE3A3",true);title.TextAlignment=TextAlignment.Center;
             details.Children.Add(title);
@@ -219,6 +228,9 @@ public partial class MainWindow
             else details.Children.Add(Line(entry.Hint,15));
             if(item is {Durability:0})details.Children.Add(Line("Сломано",14,"#FF8973",true));
             else if(entry.Worn)details.Children.Add(Line(entry.Piece==null && entry.Key!="base"?"Активно":"Надето",14,"#6DDCC3",true));
+            if(item!=null)PairCard(details,item);
+            if(fight==null && item is {Durability:>0} && story.WouldLoseLastHp(item))
+                details.Children.Add(Line(story.VitalGearHelp,14,"#FFBC8F",true));
             if(entry.Use!=null)
             {
                 var apply=BagCommand(entry.Action,()=>{

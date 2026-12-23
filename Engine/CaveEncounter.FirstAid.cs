@@ -35,8 +35,10 @@ public sealed partial class Chronicle
 
 internal sealed partial class CaveEncounter
 {
+    internal bool DewActive=>!Won && hero.Pair==GearPair.Dew;
     internal int HealAmount=>State.Practice || State.Hp<=0 || hero.DressingSpent || hero.Battle!=State
-        ? 0 : Chronicle.DressingSize(State.MaxHealth,State.Hp);
+        ? 0 : DewActive ? Math.Min(State.MaxHealth-State.Hp,(State.MaxHealth+1)/2)
+        : Chronicle.DressingSize(State.MaxHealth,State.Hp);
 
     internal bool DressWound()
     {

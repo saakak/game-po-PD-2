@@ -104,7 +104,7 @@ public partial class MainWindow
             else Say("Зал закрыт. "+Goal());
             return;
         }
-        Choice("Войти   ·   "+zone.Title,()=>{
+        BattleChoice("Войти   ·   "+zone.Title,()=>{
             if(story.CrossThreshold(room) is not { } encounter) return;
             fight=encounter;
             gameAudio.SetBiome(fight.Ambience,fight.IsKeeper);

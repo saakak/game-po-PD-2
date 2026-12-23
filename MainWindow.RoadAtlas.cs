@@ -180,6 +180,12 @@ public partial class MainWindow
             Margin=new Thickness(0,4,0,0),Tag="atlas.stops"};
         Options.Children.Add(choices);
         var hero=view.Project(Traveller);
+        if(SavedMark() is Point flag)
+        {
+            var tip=view.Project(flag);
+            if(tip.X>=0 && tip.Y>=0 && tip.X<=width && tip.Y<=height)
+                At(FlagShape(),tip.X,tip.Y-23);
+        }
         void Mark(Landmark p,ImageSource icon)
         {
             Point at=view.Project(PositionOf(p));

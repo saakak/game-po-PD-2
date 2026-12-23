@@ -9,6 +9,13 @@ using LabyrinthOfAncients.UI;
 
 internal sealed partial class FieldChecks
 {
+    private void Hover(GridPosition p)
+    {
+        w.GetType().GetField("cursor",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+            .SetValue(w,call("Arena",p));
+        tick(2);
+    }
+
     // Fixed positions, real campaign window, input, HUD and save slots in the
     // isolated test build. Only stop the presentation clock for action poses.
     private void Legends()
@@ -26,12 +33,6 @@ internal sealed partial class FieldChecks
             s.Player=new(4,6);s.Enemy=new(5,6);
             s.TrapArmed=false;
             return h;
-        }
-        void Hover(GridPosition p)
-        {
-            w.GetType().GetField("cursor",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
-                .SetValue(w,call("Arena",p));
-            tick(2);
         }
         string Text(string name)=>((TextBlock)w.FindName(name)).Text;
         TurnMotion Motion()=>(TurnMotion)get("turnMotion");
@@ -76,7 +77,7 @@ internal sealed partial class FieldChecks
             var warned=before.Grid.Tiles.Cast<GridTile>().Select(x=>new GridPosition(x.X,x.Y)).Where(before.SignatureAt).ToArray();
             Reload();
             var f=Combat;
-            Test(f.Signature==pattern && warned.All(f.Marked),"threat after save "+room);
+            Test(f.State.Seal==room && f.Signature==pattern && warned.All(f.Marked),"threat after save "+room);
             var step=f.SafeStep(f.Steps()).Value;
             Test((GridPosition)get("signatureStep")==step && !f.Marked(step),"marked safe step after reload");
             int life=f.State.Hp;
@@ -86,7 +87,10 @@ internal sealed partial class FieldChecks
                 life==f.State.Hp && f.ChimeReady,"exact impact and dodge "+role);
             Pose(m,m.ReplyAt(0)+68,"legend-impact-"+room);
             ReadyShot("legend-caught-"+room);
+            var caught=State.Snapshot();
             Reload();f=Combat;
+            Test(f.State.Seal==room && State.Snapshot()==caught && f.ChimeReady && f.State.ChimePattern==pattern,
+                "same guardian, turn and captured attack after reload "+room);
             KeyPress(Key.R);Hover(f.Leader.Position);
             var cast=f.ChimePreview;
             Test(cast?.Pattern==pattern && cast.Targets.Contains(f.Leader),"aim after reload "+room);

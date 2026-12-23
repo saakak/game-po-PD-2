@@ -52,9 +52,57 @@ internal sealed partial class FieldChecks
         call("ActionButton_Click",null,new RoutedEventArgs());tick(2);
         Reload();
         Test(Combat==null && State.JourneyHealth==wounded && State.DressingSpent,"retreat keeps wounds");
+        KeyPress(Key.I);CheckPackHealth();Shot("wounded-pack");Back();tick(2);
         KeyPress(Key.F);Pick("Пройти в коридор");Go("Войти в зал");
         Test(Combat?.State.Hp==wounded && Combat.HealAmount==0,"no healing through a hallway");
+        CheckResize(true);
         Console.WriteLine("WPF: distance shot, blocked arrow, aid button, reload, retreat and re-entry passed.");
+
+        call("ActionButton_Click",null,new RoutedEventArgs());tick(2);
+        Test(Combat==null && !((Button)w.FindName("BattleSkill")).IsVisible,"no combat skill outside the hall");
+        w.Width=w.MinWidth;w.Height=w.MinHeight;w.UpdateLayout();
+        var arriving=new Chronicle{Name="Мечник",Region=site.Door.Region,X=site.Door.X,Y=site.Door.Y+1,
+            Experience=400,Wounds=53};
+        arriving.Flags.UnionWith(["awake","door","help.off"]);
+        call("Begin",arriving);tick(3);
+        int start=State.JourneyHealth,amount=State.TravelHeal,energy=State.Energy,minutes=State.Minutes;
+        var journey=(Grid)w.FindName("Journey");
+        var header=(Grid)w.FindName("HudHeader");
+        foreach(var size in new[]{(1520d,892d),(w.MinWidth,w.MinHeight)})
+        {
+            w.Width=size.Item1;w.Height=size.Item2;w.UpdateLayout();tick(3);
+            var bounds=button.TransformToAncestor(journey).TransformBounds(new Rect(button.RenderSize));
+            var top=header.TransformToAncestor(journey).TransformBounds(new Rect(header.RenderSize));
+            var enabled=w.IsHitTestVisible;
+            try
+            {
+                w.IsHitTestVisible=true;
+                var hit=journey.InputHitTest(new Point(bounds.Left+bounds.Width/2,bounds.Top+bounds.Height/2)) as DependencyObject;
+                Test(button.IsVisible && button.IsEnabled && bounds.Top>=top.Bottom && hit!=null &&
+                    (hit==button || button.IsAncestorOf(hit)),"travel dressing clickable below HUD at "+w.Width);
+            }
+            finally{w.IsHitTestVisible=enabled;}
+        }
+        Shot("road-aid");
+        KeyPress(Key.F);
+        var aid=OnScreen("Перевязка");
+        Test(((TextBlock)aid.Content).Text.Contains($"{start} → {start+amount}") && !State.DressingSpent,
+            "preview at the arch does not spend the dressing");
+        Shot("arch-aid");
+        Pick("Перевязка");
+        aid.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Test(!Option("Перевязка") && State.DressingSpent && State.JourneyHealth==start+amount &&
+            State.Energy==energy && State.Minutes==minutes && Combat==null,"one dressing, no ticket or time spent");
+        OnScreen("Пройти в коридор");Shot("arch-healed");
+        var more=OnScreen("О пути и наградах");
+        Test(Equals(more.CommandParameter,"2"),"reply numbers updated after dressing");
+        KeyPress(Key.D2);
+        Test(Option("К арке"),"renumbered reply opens reward preview");
+        Pick("К арке");
+        Back();Reload();KeyPress(Key.F);
+        Test(!Option("Перевязка") && State.DressingSpent && State.JourneyHealth==start+amount,"entrance aid persists");
+        Pick("Пройти в коридор");Go("Войти в зал");
+        Test(Combat?.State.Hp==start+amount && Combat.HealAmount==0,"one shared dressing at the arch and in combat");
     }
 
     private void Squads()

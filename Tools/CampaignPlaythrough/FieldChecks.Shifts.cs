@@ -134,12 +134,12 @@ internal sealed partial class FieldChecks
             New(role);
             if(role=="Друид"){Go("Угол героя");Pick("Покормить Мороша");}
             Go("Выйти на улицу");Teach();
-            KeyPress(Key.M);Pick("Путевые огни");Pick("Красильный двор");Hike();
+            KeyPress(Key.M);AtlasDetails();Pick("Путевые огни");Pick("Красильный двор");Hike();
             Test(State.X<56 && Option("Поднять засов"),"light route respects watch gate");
             Back();
             Go("Доска заказов");Pick("Принять заказ");Go("Засов заставы");Pick("Поднять засов");
             EarnTravelGear();
-            KeyPress(Key.M);Pick("Путевые огни");Pick("Арфа ветра");Hike();
+            KeyPress(Key.M);AtlasDetails();Pick("Путевые огни");Pick("Арфа ветра");Hike();
             Test(State.Rank==1 && State.X<150 && !State.Has("light.windharp") &&
                 ((TextBlock)w.FindName("SheetTitle")).Text.Contains("Врата Ирдена"),"no rank bypass");
             Back();
@@ -151,7 +151,7 @@ internal sealed partial class FieldChecks
                 var sign=lamp.Sign;
                 int before=State.Get(lamp.Item);
                 if(count%2==0){KeyPress(Key.J);Pick("Поручения и открытия");}
-                else KeyPress(Key.M);
+                else {KeyPress(Key.M);AtlasDetails();}
                 Pick("Путевые огни");Pick(sign.Title);Hike();
                 Test(Option(lamp.Action) && Trail.Nearby(State,sign) && State.LitCount==count &&
                     State.Get(lamp.Item)==before && State.Experience==xp,role+" inspect "+lamp.Id);
@@ -179,7 +179,7 @@ internal sealed partial class FieldChecks
                     "no repeat after F "+lamp.Id);
                 Back();
             }
-            KeyPress(Key.M);Pick("Путевые огни");
+            KeyPress(Key.M);AtlasDetails();Pick("Путевые огни");
             if(role=="Мечник")Shot("lights-book");
             Test(Option("Восьмой огонь") && State.Leaves().Count(p=>p.Id=="watch.line")==1,"complete in book "+role);
             Back();Go("Личный дом");Go("Выйти на улицу");Reload();

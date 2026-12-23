@@ -8,7 +8,23 @@ using LabyrinthOfAncients.Models;
 
 internal sealed partial class FieldChecks
 {
-    private IEnumerable<Button> Pins()=>((Canvas)Options.Children.OfType<Viewbox>().Single().Child).Children.OfType<Button>();
+    private void AtlasDetails()
+    {
+        var tabs=Options.Children.OfType<WrapPanel>().SingleOrDefault(x=>Equals(x.Tag,"atlas.tabs"));
+        var local=tabs?.Children.OfType<Button>().Single(x=>Equals(x.Tag,"world.local"));
+        if(local?.Focusable==true)
+        {
+            Test(AtlasShown && local.IsVisible && local.IsEnabled,"local sheet is reachable");
+            local.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            tick(2);
+        }
+    }
+
+    private IEnumerable<Button> Pins()
+    {
+        AtlasDetails();
+        return ((Canvas)Options.Children.OfType<Viewbox>().Single().Child).Children.OfType<Button>();
+    }
     private bool AtlasShown=>(bool)get("atlasOpen");
     private void Hike()
     {
@@ -34,7 +50,7 @@ internal sealed partial class FieldChecks
     }
     private void SeaLink()
     {
-        KeyPress(Key.M);Pick("В Лиор за море");Hike();
+        KeyPress(Key.M);AtlasDetails();Pick("В Лиор за море");Hike();
         Test(!AtlasShown && ((Grid)w.FindName("Shade")).IsVisible,"sea route");
     }
     // Use legal clicks for a group instead of continuing to click a dead
@@ -78,7 +94,7 @@ internal sealed partial class FieldChecks
 
     private void FightTurn(CaveEncounter f)
     {
-        if(f.Dungeon!=null || f.Trip?.Id is EncounterId.CopperThieves or EncounterId.RuneThieves)
+        if(f.Dungeon!=null || f.Trip?.Id is EncounterId.CopperThieves or EncounterId.RuneThieves or EncounterId.Postern)
         {
             AscentPilot.Turn(State,f,Tile,()=>KeyPress(Key.Q),()=>KeyPress(Key.E),()=>KeyPress(Key.T));
             return;
@@ -422,6 +438,7 @@ internal sealed partial class FieldChecks
             var valley=new SurveyGrid("Долина");
             void SetPin(int x,int y,bool ok=true)
             {
+                AtlasDetails();
                 var pixel=new Point(valley.X(x)*2,valley.Y(y)*2);
                 string failure=call("PinGround",pixel) as string;
                 Test(ok==(failure==null),"personal pin "+x+","+y+" "+failure);
@@ -439,6 +456,7 @@ internal sealed partial class FieldChecks
             Test((Point)call("SavedMark")==new Point(70,25),"unreachable coordinates keep the bridge flag");
             KeyPress(Key.M);Reload();
             KeyPress(Key.M);
+            AtlasDetails();
             if(photo)Shot("atlas-flag");
             var walk=Options.Children.OfType<DockPanel>().SelectMany(panel=>panel.Children.OfType<Button>()).Single(b=>Equals(b.Tag,"map.walk"));
             walk.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));tick(2);

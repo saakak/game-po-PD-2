@@ -61,7 +61,8 @@ public sealed partial class Chronicle
     }
     public bool Equip(Gear item)
     {
-        if(Battle!=null || !Outfitting.Wearable(item) || !Bag.Contains(item) || item.Durability<=0) return false;
+        if(Battle!=null || !Outfitting.Wearable(item) || !Bag.Contains(item) || item.Durability<=0 ||
+            !item.Worn && WouldLoseLastHp(item)) return false;
         foreach(var gear in Bag.Where(g=>g.Slot==item.Slot)) gear.Worn=false;
         item.Worn=true;
         Energy=Math.Min(Energy,MaxEnergy);

@@ -77,5 +77,10 @@ public partial class MainWindow
         if(mirror)dc.PushTransform(new ScaleTransform(-1,1,Math.Round(feet.X),0));
         dc.DrawImage(sprite,new Rect(Pixel(feet-new Vector(width*.5,anchor*sy*px)),new Size(Math.Round(width),Math.Round(height*px))));
         if(mirror)dc.Pop();
+        if(pose==3 && (m==null || t>=m.ReadyAt) && raised && f.Technique(unit)!=null)
+        {
+            double side=mirror?1:-1;
+            AttackGem(new MotionInk(dc,px),feet+new Vector(side*px*7,-px*(height-1+pulse)),px*2.35);
+        }
     }
 }

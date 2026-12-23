@@ -60,7 +60,7 @@ internal static class PressureChecks
                 "entry does not hit or displace");
         }
     }
-    private static bool TestRoute(string role,JourneyDifficulty difficulty,RoadDungeon site)
+    private static bool TestRoute(string role,JourneyDifficulty difficulty,RoadDungeon site,HashSet<EnemyType> seen)
     {
         int fee,turns=0,arrivals=0,merchants=0,minimum=int.MaxValue,rests=0;
         var h=Party(role,difficulty,site,site.Tower?6:Math.Max(site.Level,6));
@@ -122,6 +122,20 @@ internal static class PressureChecks
             while(!f.Won && f.State.Hp>0 && local++<85)
             {
                 int before=f.Incoming;
+                if(f.SpecialAttacker is {} source)
+                {
+                    Check(f.Foes.Count(e=>f.Technique(e)!=null)==1,tag+" single special");
+                    var cells=f.Steps().Keys.Where(c=>c!=f.Player).ToArray();
+                    Check(cells.Any(p=>!f.Marked(p) && (!f.State.TrapArmed || f.AllySpikeDamage==0 ||
+                        !f.RouteTo(p).Contains(CaveEncounter.Trap))),tag+" clean escape from "+source.Name);
+                    if(seen.Add(source.Kind))
+                    {
+                        var copy=new CaveEncounter(Reload(h));
+                        Check(copy.SpecialAttacker is {} other && source.Kind==other.Kind &&
+                            source.Position==other.Position && f.Intent(source)==copy.Intent(other) &&
+                            cells.All(c=>f.Affects(source,c)==copy.Affects(other,c)),tag+" stable squad attack");
+                    }
+                }
                 if(f.EchoActive)
                 {
                     echoCount++;echoes++;
@@ -268,12 +282,16 @@ internal static class PressureChecks
     {
         EchoHit();
         int failures=0;
+        var seen=new HashSet<EnemyType>();
         foreach(var mode in Enum.GetValues<JourneyDifficulty>())
         foreach(string hero in new[]{"Мечник","Друид","Крюкарь"})
         {
-            if(!TestRoute(hero,mode,RoadDungeon.HighTower))failures++;
-            foreach(var d in RoadDungeon.All.Concat(Byways.Sites))if(!TestRoute(hero,mode,d))failures++;
+            if(!TestRoute(hero,mode,RoadDungeon.HighTower,seen))failures++;
+            foreach(var d in RoadDungeon.All.Concat(Byways.Sites))if(!TestRoute(hero,mode,d,seen))failures++;
         }
+        Console.WriteLine($"Specials in dungeon routes · {seen.Count} · {string.Join(", ",seen.Order())}");
+        Check(seen.Select(k=>MobAttack.For(k).Trait).Distinct().Count()==Enum.GetValues<StrikeTrait>().Length,
+            "не все типы особых атак встретились на маршрутах");
         Check(failures==0,$"не пройдено маршрутов {failures}");
     }
 }

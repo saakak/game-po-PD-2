@@ -182,6 +182,16 @@ public partial class MainWindow
         // knows next turn, but the player is still watching this one.
         bool signatureTurn=motion!=null && (motion.SignatureReply>=0 || f.Signature!=0) && age<motion.ReadyAt;
         bool oldStamp=motion is {SignatureReply:>=0} && age<motion.ReplyAt(motion.SignatureReply);
+        var specialSource=f.SpecialAttacker;
+        // The next turn is solved before the animation starts. Hold the
+        // actual fired cells until contact, including in a mixed volley.
+        GridPosition[]? fired=null;
+        if(motion!=null && age<motion.ReadyAt)
+        {
+            int i=motion.TechniqueReply;
+            if(i>=0 && age<motion.ReplyAt(i))fired=motion.Replies[i].Cells;
+            specialSource=null;
+        }
         var inspected=f.Group && f.WindingUp ? f.OpponentAt(aim):null;
         var landing=f.SpecialAim ? f.Preview?.Landing:f.Aiming && !f.ChimeAim ? f.Landing : null;
         foreach(var tile in f.Grid.Tiles)
@@ -205,13 +215,16 @@ public partial class MainWindow
                 dc.DrawRectangle(null,new Pen(Ink(pos==CaveEncounter.Trap && f.State.TrapArmed && f.AllySpikeDamage>0 || f.Marked(pos) ? "#FFAA62":"#83F3DA"),2),rect);
             if(pos==aim) dc.DrawRectangle(Ink("#38FFED96"),new Pen(Ink("#FFF2AE"),2),rect);
             bool previous=oldStamp && motion!.From.Footprint!.Contains(pos);
-            if(signatureTurn?previous:f.Marked(pos))
+            bool techniqueCell=fired!=null?fired.Contains(pos):specialSource!=null && f.Affects(specialSource,pos);
+            if(fired!=null?techniqueCell:signatureTurn?previous:f.Marked(pos))
             {
                 dc.PushOpacity(.68+.32*pulse);
                 bool echo=!previous && f.EchoAt(pos);
                 int pattern=previous?motion!.From.Signature:f.SignatureAt(pos)?f.Signature:0;
                 dc.DrawRectangle(Ink(echo?"#C29D3253":"#BCDA302D"),new Pen(Ink(echo?"#FFB2D2":"#FFAE64"),4),rect);
                 if(pattern!=0)SignatureMark(dc,p,scale,pattern,pulse);
+                else if(!previous && techniqueCell)
+                    AttackGem(new MotionInk(dc,scale),p+new Vector(-c*.28,c*.23),scale*1.85);
                 else if(echo)
                 {
                     var line=new Pen(Ink("#FFDEEF"),Math.Max(2,scale));

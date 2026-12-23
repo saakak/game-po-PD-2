@@ -300,6 +300,32 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="PatrolAction" TargetType="Button" BasedOn="{StaticResource TrailAction}">
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="False">
+                    <Setter Property="Background" Value="#FFDB72"/>
+                    <Setter Property="Foreground" Value="#472733"/>
+                    <Setter Property="FontWeight" Value="Bold"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="JournalStep" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ui:TrailPanel x:Name="Stage" Finish="Honey" Padding="3,8,3,9" Margin="2,0" BorderThickness="2">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </ui:TrailPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Stage" Property="BorderBrush" Value="#FFFFCA"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Stage" Property="Finish" Value="Parchment"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Stage" Property="Opacity" Value=".8"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="HudMeter" TargetType="ProgressBar">
             <Setter Property="Height" Value="18"/>
             <Setter Property="Background" Value="#492732"/>

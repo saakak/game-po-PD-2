@@ -14,12 +14,12 @@ internal static class AscentPilot
         if(visible.Length==0)throw new InvalidOperationException("No target during play");
         bool danger=f.Marked(f.Player);
         bool blade=s.Name=="Мечник",hook=s.Name=="Крюкарь";
-        int raw=visible.Where(e=>f.Affects(e,f.Player)).Sum(e=>(int)e.EffectiveDamage);
+        int raw=visible.Where(e=>f.Affects(e,f.Player)).Sum(e=>f.IncomingDamage(e,f.Player));
         foreach(var foe in visible)
         {
             f.Inspect(foe.Position);
             if(f.AttackProblem==null && f.FocusLife<=f.AttackDamage &&
-                (raw==0 || raw<=foe.EffectiveDamage && f.Affects(foe,f.Player) || raw<s.BattleHealth/6 && raw*3<f.State.Hp))
+                (raw==0 || raw<=f.IncomingDamage(foe,f.Player) && f.Affects(foe,f.Player) || raw<s.BattleHealth/6 && raw*3<f.State.Hp))
             {click(foe.Position);return;}
         }
         if(f.HealAmount>0 && f.State.Hp*5<=f.State.MaxHealth*(danger?2:3) &&
@@ -51,7 +51,7 @@ internal static class AscentPilot
             {
                 f.Inspect(foe.Position);
                 // A hook stops one windup. A second attacker can still finish us.
-                int through=raw-(f.Affects(foe,f.Player)?(int)foe.EffectiveDamage:0);
+                int through=raw-(f.Affects(foe,f.Player)?f.IncomingDamage(foe,f.Player):0);
                 if(through>0 && through*2>=f.State.Hp)continue;
                 if(f.Landing is {} at && (f.State.TrapArmed && at==CaveEncounter.Trap ||
                     danger && f.Affects(foe,f.Player) || f.AttackProblem!=null))
@@ -67,7 +67,7 @@ internal static class AscentPilot
             (f.AttackProblem!=null || f.EchoActive && !f.Steps().Keys.Any(p=>p!=f.Player &&
                 !f.Marked(p) && Dist(p,f.Enemy.Position)==1)) && 3*f.TotalGuardLoss<f.State.Hp)
         {skill();return;}
-        if(blade && danger && f.Foes.Any(e=>f.Affects(e,f.Player) && f.CounterAgainst(e)>0) &&
+        if(blade && danger && f.TotalGuardLoss<f.State.Hp && f.Foes.Any(e=>f.Affects(e,f.Player) && f.CounterAgainst(e)>0) &&
             (f.TotalGuardLoss<s.BattleHealth/25 || f.Remaining>1 || f.FocusLife<=f.CounterDamage || !f.State.TowerDuel))
         {skill();return;}
         if(!danger || visible.Length==1 && raw*2<f.State.Hp && !f.State.TowerDuel && (blade || s.MasterRank==0 || f.State.Turn%3==0) ||
@@ -90,6 +90,9 @@ internal static class AscentPilot
             }
             skill();return;
         }
+        // With little health left, approach a flank instead of stepping
+        // into the overlapping range of the entire squad to get a counter.
+        bool avoidCrossfire=visible.Length>1 && (!blade || f.State.Hp*2<=f.State.MaxHealth);
         int Score(GridPosition p)
         {
             int best=400;
@@ -105,7 +108,7 @@ internal static class AscentPilot
                 if(hook && (p.X==e.GridX || p.Y==e.GridY))rating-=2;
                 best=Math.Min(best,rating);
             }
-            if(!blade && danger && visible.Length>1)
+            if(avoidCrossfire && danger)
                 best+=visible.Where(e=>Dist(p,e.Position)<=e.EffectiveAttackRange &&
                     f.Grid.ClearSegment(p.X,p.Y,e.GridX,e.GridY)).Sum(e=>(int)e.EffectiveDamage);
             if(f.Marked(p))best+=f.MarkCount(p)*75;
@@ -113,7 +116,7 @@ internal static class AscentPilot
             return best;
         }
         var step=moves.OrderBy(Score).ThenByDescending(p=>Dist(p,f.Player)).First();
-        if(blade && danger && !f.State.GuardSpent && f.Marked(step) && f.TotalGuardLoss<raw)
+        if(blade && danger && !f.State.GuardSpent && f.Marked(step) && f.TotalGuardLoss<Math.Min(raw,f.State.Hp))
         {skill();return;}
         click(step);
     }

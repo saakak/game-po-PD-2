@@ -33,7 +33,7 @@ public partial class MainWindow
         if(e.OnHighway)Say($"{price} энергии    ·    +{e.Xp} опыта    ·    {Chronicle.Money(e.Purse)}    ·    {e.Spoils}");
         else Say($"Расход   ·   {price} энергии из {story.Energy}. За повторный вход в тот же день доплаты нет.\nУ выхода   ·   {Chronicle.Money(e.Purse)}, +{e.Xp} опыта, {e.Spoils}"+extra+".");
         if(story.Refusal(e) is {} reason)Say(reason);
-        else Illustrated(Choice(e.Id switch
+        else BattleChoice(e.Id switch
         {
             EncounterId.Festival=>"Выйти на учебный круг",
             EncounterId.Postern=>"Войти в затерянную почту",
@@ -45,7 +45,7 @@ public partial class MainWindow
             gameAudio.PlayCue(e.IsOutdoor?"equip":"threshold");
             gameAudio.SetBiome(fight.Ambience,fight.IsKeeper);
             CloseSheet();DrawFight();
-        }),HudArt.Sword);
+        },HudArt.Sword);
         if(e.OnHighway)ResumeLink();
         else if(e.IsOutdoor && e.Id!=EncounterId.Festival)
             Choice("Обойти   ·   Вернуться на главный тракт",()=>{

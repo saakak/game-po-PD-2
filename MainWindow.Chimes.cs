@@ -64,7 +64,8 @@ public partial class MainWindow
         CaughtPattern.Source=Art($"bell-shape/{pattern}/{voice}",24,24,a=>a.ChimeGlyph(pattern,voice));
         ChimeTitle.Text=f.ChimeAim?"R · Отмена":small?"R · Звон":"R · Перезвон";
         ChimeShape.Text=f.ChimeAim?$"Урон {f.ChimePower}":small?f.ShortPattern:f.CapturedName+"  ·  "+f.ChimePower;
-        ChimeButton.ToolTip=$"Пойман узор «{f.CapturedName}». Раз за бой.\n{story.Voice.Title()} · {story.Voice.Rule()}";
+        ChimeButton.ToolTip=$"Пойман узор «{f.CapturedName}». Раз за бой.\n{story.Voice.Title()} · {story.Voice.Rule()}"+
+            (story.Pair==GearPair.Tide?$"\nПрибой   ·   +{GearPair.Ring} урона каждой цели":"");
         ChimeSwitch.ToolTip="Сменить напев без траты хода";
     }
 

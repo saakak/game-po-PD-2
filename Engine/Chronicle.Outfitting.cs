@@ -137,9 +137,22 @@ public sealed partial class Chronicle
     }
     internal GearStats CompareWithWorn(Gear target)=>
         GearStats.Of(target)-GearStats.Of(Bag.FirstOrDefault(e=>e.Worn && e.Slot==target.Slot));
+    // At 1 HP a smaller maximum used to be clamped up to 1 again on
+    // entering a room. The next harmless step then erased those wounds.
+    // Only reject a voluntary loss of life that would be fatal. Broken
+    // pieces, repairs and swaps with equal or higher health stay usable.
+    internal bool WouldLoseLastHp(Gear item)
+    {
+        if(Wounds<=0)return false;
+        int loss=item.Worn?GearStats.Of(item).Health:-CompareWithWorn(item).Health;
+        return loss>0 && loss>=JourneyHealth;
+    }
+
+    internal string VitalGearHelp=>TravelHeal>0?
+        "Не хватит здоровья. Сначала перевяжись на T.":"Не хватит здоровья. Сначала отдохни.";
     internal bool Unequip(Gear item)
     {
-        if(Battle!=null || !Bag.Contains(item) || !Outfitting.Wearable(item) || !item.Worn)return false;
+        if(Battle!=null || !Bag.Contains(item) || !Outfitting.Wearable(item) || !item.Worn || WouldLoseLastHp(item))return false;
         item.Worn=false;
         Energy=Math.Min(Energy,MaxEnergy);
         return true;

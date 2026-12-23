@@ -25,12 +25,12 @@ internal sealed partial class CaveEncounter
         Feedback=State.ChimeSpent?"Уже прозвучал. Следующий Перезвон в новом бою.":
             "Уйди с красной клетки. Колокол поймает промах.";
     }
-    internal int ChimePower=>hero.Voice switch
+    internal int ChimePower=>(hero.Voice switch
     {
         ChimeVoice.Roll=>hero.BasicDamage*4/5,
         ChimeVoice.Hush=>hero.BasicDamage*2/3,
         _=>hero.BasicDamage+Math.Clamp(hero.BasicDamage/4,5,14)
-    };
+    })+(hero.Pair==GearPair.Tide?GearPair.Ring:0);
     internal string CapturedName=>PatternName(State.ChimePattern??0);
     internal string ShortPattern=>State.ChimePattern switch
     {

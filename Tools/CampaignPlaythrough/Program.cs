@@ -161,6 +161,8 @@ class CampaignPlaythrough {
  void Reload(){
     var name=Hero().Name;
     Key(System.Windows.Input.Key.Escape);Pick("Сохранить и выйти");
+    if((bool)Get("activeJourney") || File.ReadAllText((string)Call("Slot",name))!=(string)Get("lastSnapshot"))
+       throw new Exception("Save not confirmed before resume · "+name);
     Call("ResumeCampaign_Click",null,new RoutedEventArgs());Pick(name);Tick(3);
  }
  if(args[1]=="field")
@@ -423,7 +425,45 @@ class CampaignPlaythrough {
         Press("QuickContinueButton");Tick(3);
         Test(Hero().Name=="Мечник" && Hero().Has("door") && Fight().State.Strike==Fight().Player,"process restart directly in combat");
         Capture("title-resumed-fight");
+        // Simulate an older copy of the slot arriving between an autosave
+        // and a manual exit. Neither side may be lost, even on a retry.
+        var current=Hero().Snapshot();
+        Test(File.ReadAllText(file)==current,"combat persisted before conflicting write");
+        var older=Chronicle.Load(file);
+        older.Battle=null;
+        older.Minutes-=1;
+        var remote=older.Snapshot();
+        Chronicle.WriteSnapshot(file,remote);
         Key(System.Windows.Input.Key.Escape);Pick("Сохранить и выйти");
+        Test((bool)Get("activeJourney") && HasButton("Сохранить с копией") && File.ReadAllText(file)==remote,
+            "older slot detected on exit without another turn");
+        Capture("title-slot-conflict");
+        Pick("Вернуться в игру");
+        Test(Fight()!=null && Hero().Snapshot()==current && File.ReadAllText(file)==remote,
+            "returning keeps the live fight and the other file");
+        Hero().Coins++;
+        Test(!(bool)Call("SaveJourney") && File.ReadAllText(file)==remote,"autosave cannot overwrite conflicting file");
+        current=Hero().Snapshot();
+        Key(System.Windows.Input.Key.Escape);Pick("Сохранить и выйти");
+        using(var held=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.Read))
+        {
+            Pick("Сохранить с копией");
+            Test((bool)Get("activeJourney") && File.ReadAllText(file)==remote,"locked slot keeps both versions");
+        }
+        Pick("Сохранить с копией");
+        var backups=Directory.GetFiles(Path.GetDirectoryName(file),Path.GetFileName(file)+".*.bak");
+        Test(!(bool)Get("activeJourney") && backups.Length==1 && File.ReadAllText(backups[0])==remote &&
+            File.ReadAllText(file)==current,"one backup, current battle committed after unlocking");
+        Press("QuickContinueButton");Tick(3);
+        Test(Fight()!=null && Hero().Snapshot()==current,"chosen battle resumes exactly after conflict");
+        using(var held=File.Open(file,FileMode.Open,FileAccess.Read,FileShare.None))
+        {
+            Key(System.Windows.Input.Key.Escape);Pick("Сохранить и выйти");
+            Test((bool)Get("activeJourney") && HasButton("Повторить сохранение"),
+                "unreadable slot blocks exit even with unchanged snapshot");
+        }
+        Pick("Повторить сохранение");
+        Test(!(bool)Get("activeJourney") && File.ReadAllText(file)==current,"exit after confirming unchanged slot");
         Test(File.ReadAllText(PathFor("Крюкарь"))=="{","bad slot untouched");
     }
     w.Close();return;

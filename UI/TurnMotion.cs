@@ -26,6 +26,7 @@ internal sealed class TurnMotion
     internal readonly int Caught;
     internal readonly LegendPulse[] Pulses;
     internal readonly int SignatureReply;
+    internal readonly int TechniqueReply;
     internal const int SignatureDuration=186;
     private const int ReturnDelay=96;
     internal int PulseAt(LegendPulse pulse)=>pulse.Reply<0?Contact:
@@ -88,8 +89,8 @@ internal sealed class TurnMotion
     internal double Recoil(UnitBase unit,double ms)
     {
         double recoil=0;
-        foreach(var (at,target,_) in hits)
-            if(unit==target)recoil=Math.Max(recoil,Arc((ms-at)/151));
+        foreach(var (at,target,lost) in hits)
+            if(unit==target && lost>0)recoil=Math.Max(recoil,Arc((ms-at)/151));
         return recoil;
     }
     internal long Started=Stopwatch.GetTimestamp();
@@ -192,6 +193,7 @@ internal sealed class TurnMotion
         }
         From=origin;
         Replies=f.Replies.ToArray();
+        TechniqueReply=Array.FindIndex(Replies,r=>r.Technique.HasValue);
         Pulses=f.Pulses.ToArray();
         // An interrupted or lethal action has no answering blow to animate.
         SignatureReply=origin.Signature==0?-1:Array.FindIndex(Replies,r=>r.Source==f.Leader);
@@ -273,6 +275,7 @@ internal sealed class TurnMotion
             {
                 HitSource.Spike=>TrapAt, HitSource.Companion=>BearHit,
                 HitSource.Response=>ReplyAt(reply), HitSource.Counter=>CounterAt(reply),
+                HitSource.Siphon=>ReplyAt(reply)+110,
                 HitSource.Afterglow=>ReplyAt(reply-1)+ReturnDelay,
                 HitSource.Echo=>ReturnHit+60, _=>Contact
             };

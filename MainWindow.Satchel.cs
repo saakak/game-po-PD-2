@@ -27,7 +27,7 @@ public partial class MainWindow
             var icon=Outfitting.Profile(item) is {} plan?DesignArt(plan):
                 item.Slot==Chronicle.WeaponSlot?ToolArt("basic"):GearIcon(item.Slot);
             bool worn=item.Worn;
-            bool usable=change && (worn || item.Durability>0);
+            bool usable=change && (worn || item.Durability>0) && !story.WouldLoseLastHp(item);
             yield return new(item.Id.ToString(),Pocket.Вещи,item.Name,icon,GearEffect(item),Grade:item.Quality,
                 Worn:worn,Action:usable?worn?"Снять":"Надеть":"",Use:usable?()=>worn?story.Unequip(item):story.Equip(item):null,Piece:item);
         }

@@ -112,10 +112,14 @@ public partial class MainWindow
                 var from=body(hit.Source);
                 var v=MotionInk.Direction(from,point);
                 double lag=t-m.ReplyAt(j);
+                PaintTechnique(dc,ink,hit,from,lag,px);
                 if(lag is >-148 and <225)
                 {
-                    if(CaveEncounter.Shoots(hit.Source))ink.Arrow(from-new Vector(0,px*3),point,(lag+148)/148);
-                    else if((from-point).Length>px*25)ink.Dart(from-new Vector(0,px*3),point,(lag+74)/74,MotionInk.Lava);
+                    if(hit.Technique==null)
+                    {
+                        if(CaveEncounter.Shoots(hit.Source))ink.Arrow(from-new Vector(0,px*3),point,(lag+148)/148);
+                        else if((from-point).Length>px*25)ink.Dart(from-new Vector(0,px*3),point,(lag+74)/74,MotionInk.Lava);
+                    }
                     if(hit.Result==StrikeResult.Miss)ink.Rake(point,v,(lag+40)/196,MotionInk.Frost);
                     else ink.Spark(point-v*px*3,lag/190,hit.Result==StrikeResult.Block?MotionInk.Gold:MotionInk.Lava,9);
                 }

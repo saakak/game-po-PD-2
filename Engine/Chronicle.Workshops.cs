@@ -28,7 +28,7 @@ public sealed partial class Chronicle
     internal bool OrderRune(Gear item)
     {
         if(Service!=null || HoursOpen==0 || !OwnWeapon(item) || !item.AllowsRune || item.Durability<=0 ||
-           item.Rune>=EnchantGrade || Coins<EnchantFee) return false;
+            item.Rune>=EnchantGrade || Coins<EnchantFee || item.Worn && WouldLoseLastHp(item)) return false;
         Bag.Remove(item);
         Energy=Math.Min(Energy,MaxEnergy);
         Service=item;

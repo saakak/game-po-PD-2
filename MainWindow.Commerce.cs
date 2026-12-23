@@ -14,9 +14,13 @@ public partial class MainWindow
         CurrencyCard("Кошелёк",story.Coins,"Лавка открыта с 08:00 до 18:00");
         if(feedback.Length>0)Say(feedback);
         foreach(var plan in Outfitting.Plans.Where(p=>p.Price>0))
-            PriceTag(Choice($"{plan.NameFor(story)}\n{plan.Effects()}",()=>{
+        {
+            var pair=GearPair.For(plan.Id);
+            var item=PriceTag(Choice($"{plan.NameFor(story)}"+(pair==null?"":"   ·   "+pair.Name)+$"\n{plan.Effects()}",()=>{
                 if(story.BuyStockGear(plan.Id)){gameAudio.PlayCue("trade");EquipmentStall("Покупка в сумке   ·   "+plan.Title);}
             },story.Coins>=plan.Price),plan.Price,DesignArt(plan));
+            if(pair!=null)item.ToolTip=pair.Hint(plan.Id);
+        }
         PriceTag(Choice($"Кварц   ·   В сумке {story.Shards}",()=>{
             if(story.ShopQuartz()){gameAudio.PlayCue("gold");EquipmentStall("Кварц в сумке.");}
         },story.Coins>=Chronicle.ShardPrice),Chronicle.ShardPrice,HudArt.Rune);

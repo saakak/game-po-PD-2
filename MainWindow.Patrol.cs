@@ -11,15 +11,30 @@ public partial class MainWindow
     private PatrolHint? patrolHint;
     private GridPosition? patrolCell;
     private long patrolErrorUntil;
+    private bool patrolKey;
+
+    // Exactly one gold target. Q prepares the hook, then the enemy
+    // takes over the cue. Neither focus nor keyboard bindings change.
+    private void MarkPatrolKey(bool on)
+    {
+        if(patrolKey==on)return;
+        patrolKey=on;
+        BattleSkill.Style=(Style)FindResource(on?"PatrolAction":"TrailAction");
+    }
 
     private void ShowPatrolAction(CaveEncounter f)
     {
         patrolCell=null;
-        if(!f.State.BellCave || f.State.Practice || f.Won || f.State.Hp<=0 || pendingSave)return;
+        if(!f.State.BellCave || f.State.Practice || f.Won || f.State.Hp<=0 || pendingSave)
+        {
+            MarkPatrolKey(false);
+            return;
+        }
         // Keep damage, shield feedback and failed clicks visible first. Only
         // suggest a new click once the game can actually accept that input.
         string line=f.Feedback;
         var glyph=HudArt.Sword;
+        bool key=false;
         // The separate R card is optional. Do not remove the action and
         // target of the current lesson when the bear dodges a blow.
         if(patrolHint==null && !story.Has("help.off") && !Resolving(f) && !f.Aiming && f.ChimeReady && !story.Has("chime.used") &&
@@ -34,6 +49,7 @@ public partial class MainWindow
             if(Environment.TickCount64>=patrolErrorUntil)
             {
                 line=hint.Text;
+                key=hint.Cell==null && BattleSkill.IsEnabled;
                 glyph=hint.Move switch
                 {
                     PatrolMove.Walk=>HudArt.Steps,
@@ -44,6 +60,7 @@ public partial class MainWindow
                 };
             }
         }
+        MarkPatrolKey(key);
         if(StatusLine.Text!=line)StatusLine.Text=line;
         if(GoalGlyph.Source!=glyph)GoalGlyph.Source=glyph;
     }

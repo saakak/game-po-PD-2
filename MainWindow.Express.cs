@@ -22,7 +22,7 @@ public partial class MainWindow
         row.Children.Add(title);
         foreach(var post in PostHouse.Stops)
         {
-            if(story.ExpressTo(post) is not {} trip)continue;
+            if(story.ExpressTo(post,atlasRoutes) is not {} trip)continue;
             string city=story.GroundX(post.X)<story.GroundX(story.X)?"←  "+post.Town:post.Town+"  →";
             string price=Chronicle.Money(trip.Fare);
             string detail=trip.Problem==null ? $"{price}   ·   +{ExpressTime(trip.Minutes)}" :

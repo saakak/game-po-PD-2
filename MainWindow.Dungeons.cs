@@ -78,9 +78,9 @@ public partial class MainWindow
         }
         int cost=story.DescentPrice(site);
         if(story.DescentProblem(site) is {} problem)ReturnForHelp(problem);
-        else Illustrated(Choice($"Пройти в коридор   ·   {(site.Tower?"Этаж":"Зал")} {n+1} из {size}   ·   {cost} энергии",()=>{
+        else BattleChoice($"Пройти в коридор   ·   {(site.Tower?"Этаж":"Зал")} {n+1} из {size}   ·   {cost} энергии",()=>{
             if(!OpenPassage(site.Id))FinishAction("Подойди к арке со стороны дороги.");
-        }),HudArt.Steps);
+        },HudArt.Steps);
         LegendPreview(site,false);
         Choice("О пути и наградах",()=>{
             Sheet(site.Name,site.Road);
